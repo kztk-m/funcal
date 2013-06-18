@@ -1,0 +1,167 @@
+{-# LANGUAGE NoMonomorphismRestriction #-}
+
+import Language.FUnCAL
+import Language.FUnCAL.Base 
+
+import System.CPUTime 
+import System.IO 
+
+import Control.DeepSeq
+
+import Experiments.Util
+-- import DB.Class6
+-- import DB.C2O
+-- import DB.PIM2PSM
+
+import Data.Char
+import Debug.Trace 
+
+instance NFData a => NFData (G a) where 
+    rnf x = rnf $ runMemo $ graphify x 
+
+eval x = runMemo $ x >>= graphify' 
+evalRaw x = runMemo $ x >>= graphify 
+
+a2d_xc = foldG (\a r -> if a == "a" then 
+                            "d" >: return r 
+                        else if a == "c" then 
+                                 return r 
+                             else
+                                 a >: return r)
+-- elim :: GrEx String -> GrEx String 
+elim = foldG (\a r -> return r)
+
+-- consecutive :: GrEx String -> GrEx String 
+-- consecutive = forG (\a g -> 
+--                         forG (\b g' ->
+--                                   if a == b then g'
+--                                   else           end 
+--                              ) g)
+
+aloop :: Memoizable m => Int -> m (G String)
+aloop k = fromGraph $ eval $ fmap head $ 
+    gfixG k (\x -> mapM (\y -> "a" >: return y) (tail x ++ [head x]))
+
+aseq :: Memoizable m => Int -> m (G String) 
+aseq k = fromGraph $ eval $ fmap head $ 
+         gfixG k (\x -> mapM (\y -> "a" >: return y) (tail x))
+
+genChar c =
+    let modulo = ord 'z' - ord 'a' + 1 in
+    let ccode  = ord 'a' + (c `mod` modulo) in
+    chr ccode
+
+genLabel c = Lab [genChar (fromIntegral c)]
+
+genLatticeLikeGraph level = 
+    if level < 1 then Graph [0] [] 0 else
+        if level == 1 then 
+            Graph [1] [] 1 
+        else if level == 2 then 
+                 Graph [1,2,3] [(1,Lab "a", 2), (1,Lab "b",3)] 1
+             else
+                let (Graph v e r) = genLatticeLikeGraph (level -1) in 
+                let (vS, eS) = child (level - 1) in 
+                (Graph (vS++v) (eS++e)  r)                 
+    where
+      s l = ( ( l * (l - 1)) `div` 2 ) + 1
+      rev (u,l,v) = (v,l,u)
+      child k = 
+          if k <= 0 then ([], [])
+          else 
+              let (vS,eS) = child (k-1) in 
+              let lc = s level + k - 1 in
+              let p  = lc - level + 1  in
+              let rc = lc + 1 in
+              let lln = lc + k - 2 in 
+              let rln = lln + 1 in
+              let lb = (p, genLabel lln, lc) in
+              let rb = (rc, genLabel rln, p) in 
+              let (lb',rb') =
+                      if level `mod` 2 == 1 then 
+                          (rev lb, rev rb)
+                      else
+                          (lb, rb) in 
+              (lc:rc:vS, lb':rb':eS)
+                             
+                   
+rotateL n l = drop n l ++ take n l 
+
+latOld k = fromGraph $ eval $ 
+      fmap head $ 
+         gfixG (k*k) (\x -> sequence $ 
+                          zipWith (\a b -> unionsG ["A" >: return a, "A" >: return b]) (rotateL k x) (rotateL 1 x))
+
+
+latRaw :: Int -> Graph String 
+latRaw k = 
+    Graph vs 
+          ([ (v,Lab "A", (v+1) `mod` (k*k)) | v <- vs ]
+           ++
+           [ (v,Lab "A", (v+k) `mod` (k*k)) | v <- vs ])
+          (head vs)
+    where
+      vs = [0..k*k-1]
+
+completeG :: Int -> Graph String 
+completeG k =
+    Graph vs
+          [ (v, Lab "A", u) | v <- vs, u <- vs, v /= u ]
+          (head vs)
+    where
+      vs = [0 .. k]
+
+lat :: Memoizable m => Int -> m (G String) 
+lat k = fromGraph $ latRaw k 
+          
+sizeG (Graph v e r) = (length v, length e)
+
+latRaw' k = 
+    Graph vs 
+          ([ (v,Lab "A", (v+1)) | v <- vs,  v+1 < k*k ]
+           ++
+           [ (v,Lab "A", (v+k)) | v <- vs,  v+k < k*k ])
+          (head vs)
+    where
+      vs = [0..k*k-1]
+
+
+-- asource k = 
+--   head $ 
+--   gfixG k (\x ->
+--             map (\r -> 
+--                   case r `mod` 4 of 
+--                     0 -> unionsG ["A" >: x !! adjust (r+1), "C" >: x !! adjust (r-2) ]
+--                     1 -> "B" >: x !! adjust (r+1)
+--                     2 -> unionsG ["C" >: x !! adjust (r+1), "C" >: x !! adjust (r-2) ]
+--                     3 -> "D" >: x !! adjust (r+1)
+--                 ) 
+--             [0..k-1])
+--   where 
+--     adjust r = (k + r) `mod` k
+    
+    
+-- main = do speedTest $ query (\_ -> customers) undefined
+-- main = do speedTest $ query (\_ -> pim_db1) undefined 
+   
+latTest k = do putStrLn $ "lat " ++ show k 
+               let v = lat k 
+               speedTest $ runMemo v 
+               speedTest $ runMemo $ a2d_xc =<< v 
+
+main = do putStrLn "lat 100"
+          let v = lat 100
+          speedTest $ runMemo $ v 
+          speedTest $ runMemo $ a2d_xc =<< v
+--           putStrLn "seq 10000"
+--           let v = aseq 10000
+--           speedTest v 
+--           speedTest $ a2d_xc v
+--           putStrLn "C2O"
+--           speedTest customers 
+--           speedTest $ DB.C2O.query (\_ -> customers) undefined 
+--           putStrLn "PIM2PSM"
+--           speedTest pim_db1
+--           speedTest $ DB.PIM2PSM.query (\_ -> pim_db1) undefined 
+
+-- main = print $ asource 40

@@ -5,7 +5,7 @@
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT, G, Memoizable
                             , empG, consG, unionG, unionsG, gfixG, gparaG
-                            , graphify, graphify' ) where 
+                            , graphify, graphify', fromGraph ) where 
 
 import Data.IORef 
 import Data.Unique 
@@ -19,6 +19,8 @@ import qualified Data.Set as S
 import Control.Monad 
 import Control.Monad.Identity 
 import Control.Monad.Writer 
+
+import Debug.Trace 
 
 import System.IO.Unsafe 
 
@@ -88,11 +90,12 @@ instance (Monad m, Functor m) => Memoizable (MemoT m) where
     newUniq      = MemoT $ return $ newUniq 
 
 type Loc a = IORef a 
-
+    
 data G a = GUnion (G a) (G a)
              | GCons  a (G a)
              | GEmp   
              | GRef !Unique (Loc (G a))
+
 
 instance Show a => Show (Memo (G a)) where 
     show x = show $ runMemo $ x >>= graphify 
@@ -157,7 +160,7 @@ resolve u ref = do { memo <- newRef (S.singleton u)
                               do { writeRef memo (S.insert u tb)
                                  ; go k memo True }}
                  g ->
-                     do { writeRef ref g
+                     do { when b (writeRef ref g)
                         ; return g }}
                     
 {-# SPECIALIZE gparaG :: Int -> (a -> G a -> [G a] -> Memo [G a]) 
@@ -234,7 +237,55 @@ graphify v = do { memo      <- newRef M.empty
                               ; (vs,es,r,b) <- go n v counter memo avs aes 
                               ; return $ if b then (vs,es,r,b) else (n:vs,es,r,True) }}
 
+instance Show Unique where 
+    show u = show (hashUnique u) 
 
+fromGraph :: Memoizable m => Graph a -> m (G a) 
+fromGraph graph' = 
+    do { memo   <- newRef M.empty 
+       ; go (root graph) memo 
+--       ; resolve u r  
+       ; }
+    where
+      graph = eliminateEps graph' 
+      gmap = M.fromListWith (++) $ map (\(s,e,v) -> (s,[(e,v)])) (edges graph)
+      rmap = M.fromListWith (++) $ map (\(s,e,v) -> (v,[s])) (edges graph)
+      checkRefOnce v = case M.lookup v rmap of 
+                         Nothing  -> False 
+                         Just [_] -> True
+                         _        -> False 
+      go v memo =
+          do { tb <- readRef memo 
+             ; case M.lookup v tb of 
+                 Just (uid,ref)  -> 
+                     return $ GRef uid ref 
+                     -- do { let g = GRef uid ref 
+                     --    ; r <- newRef g 
+                     --    ; u <- newUniq 
+                     --    ; return (u,r) }
+                 Nothing -> case M.lookup v gmap of 
+                              Nothing -> return GEmp -- (uniq, empref)
+                              Just [] -> return GEmp -- (uniq, empref)
+                              Just evs ->
+                                  do { ref <- newRef GEmp 
+                                     ; uid <- newUniq 
+                                     ; writeRef memo (M.insert v (uid,ref) tb)
+                                     ; gs <- mapM (\(Lab a,v) -> 
+                                                       do g1 <- go v memo 
+                                                          return (GCons a g1) 
+                                                   ) evs 
+                                     ; let g = foldr1 (\g1 g2 -> GUnion g1 g2) gs 
+                                     ; writeRef ref g 
+                                     ; return $ if checkRefOnce v then g else GRef uid ref 
+                                     }}
+
+                                   
+                              
+               
+
+
+
+-----
 test1 = fmap head $ gfixG 1 (\[x] -> sequence [consG "A" (return x)])
 
 test2 = fmap head $ gfixG 3 $ 
@@ -242,9 +293,16 @@ test2 = fmap head $ gfixG 3 $
                                               consG "A" (consG "A" (return z)),
                                               consG "C" (return y)],
                                      consG "C" (return y), 
-                                     consG "A" empG ])
+                                     consG "A" (consG "B" empG) ])
 
 test3 = fmap head $ gfixG 1 (\[x] -> sequence [consG "C" (return x)])        
+
+test4 = fmap head $ gfixG 3 (\[x,y,z] -> sequence [ unionsG [ consG "A" (return y),
+                                                              consG "B" (return y) ],
+                                                    unionsG [ consG "A" (return z), 
+                                                              consG "B" (return z) ],
+                                                    unionsG [ consG "A" empG,
+                                                              consG "B" empG ] ])
 
 a2d_xc = gparaG 1 (\a _ [x] -> 
                        if a == "A" then 
