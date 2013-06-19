@@ -14,28 +14,36 @@ import Control.Monad
 
 
 
+{-# INLINE end #-}
 end :: Memoizable m => m (G a) 
 end = empG 
 
 infixr 5 >: 
+{-# INLINE (>:) #-}
 (>:) :: Memoizable m => a -> m (G a) -> m (G a)
 (>:) = consG 
 
+{-# INLINE paraG #-}
 paraG :: Memoizable m => (a -> G a -> G a -> m (G a)) -> G a -> m (G a) 
 paraG f x = fmap head $ gparaG 1 (\a x [r] -> sequence [f a x r]) x 
 
+{-# INLINE fixG #-}
 fixG :: Memoizable m => (G a -> m (G a)) -> m (G a)
 fixG f = fmap head $ gfixG 1 (\[x] -> sequence [f x]) 
 
+{-# INLINE gforG #-}
 gforG :: Memoizable m => Int -> (a -> G a -> m [G a]) -> G a -> m [G a]
 gforG !n f = gparaG n (\a x _ -> f a x)
 
+{-# INLINE forG #-}
 forG :: Memoizable m => (a -> G a -> m (G a)) -> G a -> m (G a) 
 forG f x = fmap head $ gparaG 1 (\a x _ -> sequence [f a x]) x 
 
+{-# INLINE gfoldG #-}
 gfoldG :: Memoizable m => Int -> (a -> [G a] -> m [G a]) -> G a -> m [G a]
 gfoldG !n f = gparaG n (\a _ r -> f a r)
 
+{-# INLINE foldG #-}
 foldG :: Memoizable m => (a -> G a -> m (G a)) -> G a -> m (G a) 
 foldG f x = fmap head $ gparaG 1 (\a _ [r] -> sequence [f a r]) x 
 

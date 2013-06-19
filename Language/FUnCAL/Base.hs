@@ -5,7 +5,7 @@
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT, G, Memoizable
                             , empG, consG, unionG, unionsG, gfixG, gparaG
-                            , graphify, graphify', fromGraph ) where 
+                            , toGraph, toGraph', fromGraph ) where 
 
 import Data.IORef 
 import Data.Unique 
@@ -34,6 +34,7 @@ instance Functor Memo where
 
 instance Monad Memo where 
     return x = Memo $ return x 
+    {-# INLINE (>>=) #-}
     (Memo x) >>= f = Memo $ x >>= (unMemo . f)
         where
           unMemo (Memo y) = y 
@@ -52,6 +53,7 @@ trans (Memo x) =
 
 newtype MemoT m a = MemoT (m (Memo a)) 
 
+runMemoT :: Functor m => MemoT m a -> m a 
 runMemoT (MemoT r) = fmap runMemo r 
 
 instance Functor m => Functor (MemoT m) where 
@@ -96,18 +98,17 @@ data G a = GUnion (G a) (G a)
              | GEmp   
              | GRef !Unique (Loc (G a))
 
-
 instance Show a => Show (Memo (G a)) where 
-    show x = show $ runMemo $ x >>= graphify 
+    show x = show $ runMemo $ x >>= toGraph 
 
 instance Show a => Show (Memo [G a]) where 
-    show x = unlines $ map show $ runMemo $ x >>= mapM graphify 
+    show x = unlines $ map show $ runMemo $ x >>= mapM toGraph 
 
 instance Show a => Show (Memo (Graph a)) where 
     show x = show $ runMemo $ x 
 
 instance Show a => Show (G a) where 
-    show = show . runMemo . graphify 
+    show = show . runMemo . toGraph 
 
 {-# SPECIALIZE empG :: Memo (G a) #-} 
 {-# INLINABLE empG #-}
@@ -146,6 +147,7 @@ gfixG !n f = do { xs <- mapM (\_ -> init) [1..n]
                 ; return $ GRef u r }
       assign (GRef _ r) g = writeRef r g 
 
+{-# SPECIALIZE resolve :: Unique -> IORef (G a) -> Memo (G a) #-}
 resolve u ref = do { memo <- newRef (S.singleton u)
                    ; go ref memo False }
     where 
@@ -197,14 +199,16 @@ gparaG !n f arg = do { m <- newRef M.empty
                               ; sequence_ $ zipWith assign ws rs 
                               ; return $ ws }}
 
-graphify' :: Memoizable m => G a -> m (Graph a)
-graphify' v = do { g <- graphify v 
+{-# SPECIALIZE toGraph' :: G a -> Memo (Graph a) #-}
+{-# SPECIALIZE toGraph' :: (Monad m, Functor m) => G a -> MemoT m (Graph a) #-}
+toGraph' :: Memoizable m => G a -> m (Graph a)
+toGraph' v = do { g <- toGraph v 
                  ; return $ reduce $ eliminateEps $ g }
 
-{-# SPECIALIZE graphify :: G a -> Memo (Graph a) #-}
-{-# SPECIALIZE graphify :: (Monad m, Functor m) => G a -> MemoT m (Graph a) #-}
-graphify :: Memoizable m => G a -> m (Graph a) 
-graphify v = do { memo      <- newRef M.empty 
+{-# SPECIALIZE toGraph :: G a -> Memo (Graph a) #-}
+{-# SPECIALIZE toGraph :: (Monad m, Functor m) => G a -> MemoT m (Graph a) #-}
+toGraph :: Memoizable m => G a -> m (Graph a) 
+toGraph v = do { memo      <- newRef M.empty 
                 ; counter   <- newRef 1
                 ; n         <- newNode counter 
                 ; (vs,es,r,_) <- go n v counter memo [0] []
@@ -233,36 +237,33 @@ graphify v = do { memo      <- newRef M.empty
                        Just n  -> return (avs,aes,n,False)
                        Nothing -> 
                            do { writeRef memo (M.insert uid n tb) 
-                              ; v <- resolve uid r --  readRef r 
+                              ; v <- readRef r 
                               ; (vs,es,r,b) <- go n v counter memo avs aes 
                               ; return $ if b then (vs,es,r,b) else (n:vs,es,r,True) }}
 
-instance Show Unique where 
-    show u = show (hashUnique u) 
 
+{-# SPECIALIZE fromGraph :: Graph a -> Memo (G a) #-}
+{-# SPECIALIZE fromGraph :: (Monad m, Functor m) => Graph a -> MemoT m (G a) #-}
 fromGraph :: Memoizable m => Graph a -> m (G a) 
 fromGraph graph' = 
     do { memo   <- newRef M.empty 
        ; go (root graph) memo 
---       ; resolve u r  
        ; }
     where
       graph = eliminateEps graph' 
       gmap = M.fromListWith (++) $ map (\(s,e,v) -> (s,[(e,v)])) (edges graph)
-      rmap = M.fromListWith (++) $ map (\(s,e,v) -> (v,[s])) (edges graph)
+      rmap = M.map ckRefOnce 
+                $ M.fromListWith (++) $ map (\(s,e,v) -> (v,[s])) (edges graph)
+             where ckRefOnce [_] = True
+                   ckRefOnce _   = False 
       checkRefOnce v = case M.lookup v rmap of 
-                         Nothing  -> False 
-                         Just [_] -> True
-                         _        -> False 
+                         Nothing -> False
+                         Just b  -> b 
       go v memo =
           do { tb <- readRef memo 
              ; case M.lookup v tb of 
                  Just (uid,ref)  -> 
                      return $ GRef uid ref 
-                     -- do { let g = GRef uid ref 
-                     --    ; r <- newRef g 
-                     --    ; u <- newUniq 
-                     --    ; return (u,r) }
                  Nothing -> case M.lookup v gmap of 
                               Nothing -> return GEmp -- (uniq, empref)
                               Just [] -> return GEmp -- (uniq, empref)

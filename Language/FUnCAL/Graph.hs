@@ -111,15 +111,15 @@ eliminateEps graph = -- trace (show epsFrom) $
 
 reduce :: Graph a -> Graph a 
 reduce graph =
-  let (vs',es') = go [root graph] [] [] 
-  in   graph { vertices = vs', edges = reverse es' }
+  let (vs',es') = go [root graph] S.empty [] 
+  in   graph { vertices = S.toList vs', edges = reverse es' }
   where
     gmap = M.fromListWith (++) $ map (\(s,e,v) -> (s,[(e,v)])) (edges graph)
     go [] vs es  = (vs,es)
     go (q:qs) vs es 
-      | q `elem` vs = go qs vs es
+      | q `S.member` vs = go qs vs es
       | otherwise   = 
         case M.lookup q gmap of
-          Nothing  -> go qs (q:vs) es
+          Nothing  -> go qs (S.insert q vs) es
           Just evs ->
-            go (map snd evs ++ qs) (q:vs) ([ (q,e,d) | (e,d) <- evs ] ++ es)
+            go (map snd evs ++ qs) (S.insert q vs) ([ (q,e,d) | (e,d) <- evs ] ++ es)

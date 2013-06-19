@@ -1,5 +1,7 @@
 {-# LANGUAGE NoMonomorphismRestriction #-}
 
+module Experiments.Test where 
+
 import Language.FUnCAL
 import Language.FUnCAL.Base 
 
@@ -17,10 +19,10 @@ import Data.Char
 import Debug.Trace 
 
 instance NFData a => NFData (G a) where 
-    rnf x = rnf $ runMemo $ graphify x 
+    rnf x = rnf $ runMemo $ toGraph x 
 
-eval x = runMemo $ x >>= graphify' 
-evalRaw x = runMemo $ x >>= graphify 
+eval x = runMemo $ x >>= toGraph' 
+evalRaw x = runMemo $ x >>= toGraph
 
 a2d_xc = foldG (\a r -> if a == "a" then 
                             "d" >: return r 
