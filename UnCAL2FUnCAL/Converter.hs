@@ -426,6 +426,7 @@ freeVars e = go e [] []
             FTup  es    -> foldl (\r a -> go a bound r) r es 
             FApp e1 e2 -> go e2 bound (go e1 bound r)
             FAbs x e   -> go e (x:bound) r 
+            FAbsT ns e -> go e (ns ++ bound) r 
             FVar x     -> if elem x bound then r else x:r 
             FFix _ f   -> go f bound r 
             FPara _ f  -> go f bound r 
@@ -455,6 +456,7 @@ replace y t e = repl e
             FTup  es     -> FTup  (map repl es)
             FApp e1 e2   -> FApp  (repl e1) (repl e2)
             FAbs x e     -> if x == y then FAbs x e else FAbs x (repl e)
+            FAbsT xs e   -> if y `elem` xs then FAbsT xs e else FAbsT xs (repl e)
             FVar x       -> if x == y then body t else FVar x 
             FFix i f     -> FFix i (repl f)
             FPara i f    -> FPara i (repl f)
@@ -482,6 +484,7 @@ doesOccurUnderPrj y e = go e
                   _ ->
                       go e1 && go e2
             FAbs x e     -> if x == y then True  else go e
+            FAbsT xs e   -> if y `elem` xs then True else go e 
             FVar x       -> if x == y then False else True
             FFix i f     -> go f 
             FPara i f    -> go f 
@@ -496,7 +499,6 @@ doesOccurUnderPrj y e = go e
 
 replacePrj y es e = repl e
     where
-      body (Info _ e) = e 
       repl (Info i e) = Info i (go e)
       go e =
           case e of 
@@ -511,6 +513,7 @@ replacePrj y es e = repl e
                   _ -> 
                       FApp (repl e1) (repl e2)
             FAbs x e -> if x == y then FAbs x e else FAbs x (repl e)
+            FAbsT xs e -> if y `elem` xs then FAbsT xs e else FAbsT xs (repl e) 
             FVar x   -> FVar x 
             FFix i f -> FFix i (repl f)
             FPara i f -> FPara i (repl f)
@@ -523,12 +526,9 @@ replacePrj y es e = repl e
             x            -> x 
 
 -- simplify :: IFExp a -> IFExp a       
-simplify (Info x e) = 
-    let e' = go e 
-    in Info x e'
-    where
-      body (Info _ e) = e 
-      go e = case e of 
+simplify (Info ty e) = 
+    Info ty $ 
+         case e of 
              FEmp -> FEmp 
              FCons e1 e2 -> 
                  FCons (simplify e1) (simplify e2)
@@ -540,13 +540,24 @@ simplify (Info x e) =
              FTup [e] -> body $ simplify e 
              FTup es  -> FTup $ map simplify es 
              FPrj n i -> FPrj n i 
+             FAbsT ns e -> FAbsT ns (simplify e)     
              FAbs n e -> 
                  case simplify e of 
                    Info _ (FApp e' (Info _ (FVar y))) 
                        | n == y && not (doesOccurFree y e) ->
                            body $ simplify e' 
                    e' -> 
-                       FAbs n e'
+                       if doesOccurUnderPrj n e' && True then 
+                           let FTyArr sT dT = ty 
+                           in case sT of 
+                                FTyGraph len | len > 1 -> 
+                                   let ns = [ Name $ show n ++ "_" ++ show i
+                                                  | i <- [1..len]]
+                                   in FAbsT ns $ replacePrj n [ Info gT1 (FVar m) | m <- ns ] e' 
+                                _ -> 
+                                    FAbs n e' 
+                       else 
+                           FAbs n e'
              FVar x   -> FVar x 
              FFix i f -> FFix i (simplify f)
              FPara i f -> FPara i (simplify f)
@@ -554,9 +565,24 @@ simplify (Info x e) =
              FBool b   -> FBool b 
              FIf e1 e2 e3 -> FIf (simplify e1) (simplify e2) (simplify e3)
              FEq e1 e2    -> FEq (simplify e1) (simplify e2)
-             FAnd e1 e2   -> FAnd (simplify e1) (simplify e2)
-             FOr  e1 e2   -> FOr  (simplify e1) (simplify e2)
-             FNot e1      -> FNot (simplify e1)
+             FAnd e1 e2   -> 
+                 case (simplify e1, simplify e2) of 
+                   (Info _ (FBool True),  e2') -> body e2'
+                   (Info _ (FBool False), e2') -> FBool False 
+                   (e1', Info _ (FBool True))  -> body e1' 
+                   (e1', Info _ (FBool False)) -> FBool False  
+                   (e1',e2') -> FAnd e1' e2' 
+             FOr  e1 e2   -> 
+                 case (simplify e1, simplify e2) of 
+                   (Info _ (FBool True),  e2') -> FBool True
+                   (Info _ (FBool False), e2') -> body e2' 
+                   (e1', Info _ (FBool True))  -> FBool True 
+                   (e1', Info _ (FBool False)) -> body e1' 
+                   (e1',e2') -> FOr e1' e2'
+             FNot e1      -> 
+                 case simplify e1 of 
+                   (Info _ (FBool b)) -> FBool (not b) 
+                   e1'                -> FNot e1' 
              FLabel l     -> FLabel l 
              FIsEmpty e   -> FIsEmpty (simplify e)
              FApp e1 e2 ->
@@ -578,10 +604,17 @@ simplify (Info x e) =
                                      body $ replace n e2' e11
                                  else 
                                      FApp e1' e2'
+                   e1'@(Info _ (FAbsT ns e11)) ->
+                       case simplify e2 of
+                            e2'@(Info _ (FTup es)) ->
+                                body $ foldr (\(n,e) r -> replace n e r) e11 $ zip ns es
+                            e2'->
+                                FApp e1' e2' 
                    Info _ (FPrj 1 _) -> 
                        body $ simplify e2
                    e1' -> 
                        FApp e1' (simplify e2)
+    where
       simpleEnough (Info _ (FVar v)) = True 
       simpleEnough (Info _ (FApp (Info _ (FPrj _ _)) (Info _ (FVar v)))) = True 
       simpleEnough (Info _ FEmp) = True 
@@ -620,10 +653,15 @@ ppr (Info t e) =
                             text "return" <+> parens (text (show y) <+> text "!!" <+> text (show i))
                         _ -> 
                             pprP e1 <+> text (show y)
+                  Info _ (FTup []) ->
+                      pprP e1 <+> text "[]"
                   _ -> 
                       sep [pprP e1 <+> text "=<<", nest 2 (pprP e2)]
             _ -> 
                 pprP e1 <+> pprP e2 
+      FAbsT ns e  ->
+          parens $ sep [ text "\\" <+> brackets (hsep $ punctuate comma $ map (text . show ) ns) <+> text "->",
+                         nest 2 $ ppr e]
       FAbs n e   ->
           let retrieveAbs (Info _ (FAbs n' e)) = 
                   let (ns,e') = retrieveAbs e 

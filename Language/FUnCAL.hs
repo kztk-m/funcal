@@ -3,7 +3,7 @@
 module Language.FUnCAL 
     ( module Language.FUnCAL.Base
     , module Language.FUnCAL.Graph
-    , end, (>:), fixG, gforG, forG, gfoldG, foldG, paraG, 
+    , end, (>:), fixG, gforG, forG, gfoldG, foldG, -- paraG, 
     )  where 
 
 
@@ -20,9 +20,9 @@ infixr 5 >:
 (>:) :: Memoizable m => a -> m (G a) -> m (G a)
 (>:) = consG 
 
-{-# INLINE paraG #-}
-paraG :: Memoizable m => (a -> G a -> G a -> m (G a)) -> G a -> m (G a) 
-paraG f g = fmap head $ gparaG 1 (\a x [r] -> sequence [f a x r]) g
+-- {-# INLINE paraG #-}
+-- paraG :: Memoizable m => (a -> G a -> G a -> m (G a)) -> G a -> m (G a) 
+-- paraG f g = fmap head $ gparaG 1 (\a x [r] -> sequence [f a x r]) g
 
 {-# INLINE fixG #-}
 fixG :: Memoizable m => (G a -> m (G a)) -> m (G a)

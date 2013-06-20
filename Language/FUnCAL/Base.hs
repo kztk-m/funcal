@@ -4,7 +4,8 @@
              NoMonomorphismRestriction, IncoherentInstances  #-}
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT, G, Memoizable
-                            , empG, consG, unionG, unionsG, gfixG, gparaG
+                            , empG, consG, unionG, unionsG
+                            , gfixG, gparaG, paraG
                             , toGraph, toGraph', fromGraph, isEmptyG ) where 
 
 import Data.IORef 
@@ -194,6 +195,37 @@ gparaG !n f arg = do { m <- newRef M.empty
                               ; rs <- go v memo 
                               ; sequence_ $ zipWith assign ws rs 
                               ; return $ ws }}
+
+{-# SPECIALIZE paraG :: (a -> G a -> G a -> Memo (G a)) -> G a -> Memo (G a) #-}
+paraG :: Memoizable m => 
+          (a -> G a -> G a -> m (G a)) -> 
+              G a -> m (G a)
+paraG f arg = do { m <- newRef M.empty 
+                 ; go arg m}
+    where
+      init = do { r <- newRef GEmp
+                ; u <- newUniq
+                ; return $ GRef u r }
+      assign (GRef _ r) g = writeRef r g 
+      go v memo = 
+          case v of 
+            GEmp  -> return GEmp 
+            GCons a g -> 
+                do { r <- go g memo 
+                   ; f a g r }
+            GUnion g1 g2 -> 
+                unionG (go g1 memo) (go g2 memo) 
+            GRef uid r -> 
+                do { tb <- readRef memo
+                   ; case M.lookup uid tb of 
+                       Just w -> return w
+                       Nothing ->
+                           do { w <- init 
+                              ; writeRef memo (M.insert uid w tb)
+                              ; v <- resolve uid r -- readRef r 
+                              ; r <- go v memo
+                              ; assign w r
+                              ; return w }}
 
 {-# SPECIALIZE isEmptyG :: (Monad m, Functor m) => G a -> MemoT m Bool #-}
 {-# SPECIALIZE isEmptyG :: G a -> Memo Bool #-}

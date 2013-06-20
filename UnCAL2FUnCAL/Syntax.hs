@@ -7,6 +7,8 @@ class ExtraInfo f where
 instance ExtraInfo (Info b) where 
     info (Info x _) = x 
 
+body (Info _ y) = y 
+
 type IExp a = Info (Exp a) a 
 
 data Name = Name String 
@@ -55,6 +57,7 @@ data FExp a = FEmp
             | FPrj  Int Int 
             | FApp  (IFExp a) (IFExp a)
             | FAbs  Name (IFExp a) 
+            | FAbsT [Name] (IFExp a)
             | FVar  Name 
             | FFix  Int (IFExp a)
             | FPara Int (IFExp a)
