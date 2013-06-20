@@ -4,9 +4,7 @@ import Control.DeepSeq
 import Data.Maybe (fromJust)
 
 
-import Debug.Trace
-
-import qualified Data.Map as M (empty, insert, lookup, fromListWith,toList)
+import qualified Data.Map as M 
 import qualified Data.Set as S
 
 import Text.PrettyPrint.HughesPJ
@@ -92,22 +90,23 @@ dotString (Graph vs es r) =
           vcat [ text (show $ show v) <> text" -> " <>
                    text (show $ show u)  <+>
                       brackets (text" label = " <> text (show l) <> text" ") | (v,Lab l,u) <- es ]
-            
+ 
+simplify :: Graph a -> Graph a            
 simplify = reduce . eliminateEps 
 
 eliminateEps :: Graph a -> Graph a 
 eliminateEps graph = -- trace (show epsFrom) $ 
-  graph { edges = concatMap (\(s,e,d) -> addPath [s] e d [] []) nonEps }
+  graph { edges = concatMap (\(s,e,d) -> addPath [s] e d S.empty []) nonEps }
   where
     nonEps       = [ (s,Lab a,d) | (s,Lab a,d) <- edges graph ]
     epsFrom      = M.fromListWith (++) [ (d,[s]) | (s,Eps,d) <- edges graph ]
-    addPath [] e d looked trav = trav
+    addPath [] _ _ _ trav = trav
     addPath (v:qs) e d looked trav 
-      | v `elem` looked = addPath qs e d looked trav
+      | v `S.member` looked = addPath qs e d looked trav
       | otherwise =
           case M.lookup v epsFrom of
-            Nothing     -> addPath qs e d (v:looked) ((v,e,d):trav)
-            Just ws     -> addPath (ws++qs) e d (v:looked) ((v,e,d):trav)
+            Nothing     -> addPath qs e d (S.insert v looked) ((v,e,d):trav)
+            Just ws     -> addPath (ws++qs) e d (S.insert v looked) ((v,e,d):trav)
 
 reduce :: Graph a -> Graph a 
 reduce graph =

@@ -1,0 +1,715 @@
+module Converter where 
+
+import Syntax 
+import qualified Data.Set as S 
+
+import Data.Maybe 
+import Data.List 
+import Control.Monad.State 
+
+import Text.PrettyPrint.HughesPJ 
+
+import Debug.Trace 
+
+data Ty = TyGraph (S.Set Name) (S.Set Name)
+        | TyOther Bool 
+
+instance Show Ty where 
+    show (TyGraph xs ys) = 
+        "DB^" ++ show (S.toList xs) ++ "_" ++ show (S.toList ys) 
+    show (TyOther _) =
+        "_"
+
+
+defaultM = MName "&"
+dM = S.singleton defaultM 
+
+tyinfo :: IExp (a,Ty) -> Ty 
+tyinfo = snd . info 
+tyerror x e = error $ "Type Error @ " ++ show x ++ " " ++ show e 
+
+
+extend (MName "&") x  = x 
+extend x  (MName "&") = x 
+extend (MName x) (MName y) = MName $ x ++ y 
+
+extends xs ys = S.fromList [ extend x y | x <- S.toList xs, y <- S.toList ys ]
+
+initEnv = [(Name "$db", TyGraph dM S.empty) ]
+
+infer :: Show a => [(Name,Ty)] -> IExp a -> IExp (a, Ty) 
+infer env (Info x e) = -- (\s -> trace (">>> " ++ show e ++ "\n--> " ++ show s ++ "\n") s) $ 
+    case e of 
+      ECons e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2
+          in case (tyinfo e1', tyinfo e2') of
+               (TyOther _, TyGraph xs2 ys2) | xs2 == dM -> 
+                      Info (x,TyGraph dM ys2) $ ECons e1' e2' 
+               _ -> tyerror x e
+      EEmp       -> Info (x,TyGraph dM S.empty) EEmp 
+      EUni e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2
+          in case (tyinfo e1', tyinfo e2') of
+               (TyGraph xs1 ys1, TyGraph xs2 ys2) 
+                   | xs1 == xs2 -> 
+                       Info (x,TyGraph xs1 (S.union ys1 ys2)) (EUni e1' e2')
+               _ ->
+                   tyerror x e
+      ENull      -> Info (x,TyGraph S.empty S.empty) ENull 
+      EDUni e1 e2 ->
+          let e1' = infer env e1 
+              e2' = infer env e2 
+          in case (tyinfo e1', tyinfo e2') of 
+               (TyGraph xs1 ys1, TyGraph xs2 ys2) 
+                   | S.null (S.intersection xs1 xs2) ->
+                       Info (x,TyGraph (S.union xs1 xs2) (S.union ys1 ys2)) (EDUni e1' e2')
+               _ -> tyerror x e
+      EIMark n e -> 
+          let e' = infer env e 
+          in case tyinfo e' of 
+               TyGraph xs ys -> 
+                   Info (x,TyGraph (S.map (extend n) xs) ys) $ EIMark n e' 
+               _ -> tyerror x e
+      EOMark n -> 
+          Info (x,TyGraph dM (S.singleton n)) $ EOMark n 
+      EAt e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2 
+          in case (tyinfo e1', tyinfo e2') of 
+               (TyGraph xs ys, TyGraph zs ws) | S.isSubsetOf ys zs ->
+                   Info (x,TyGraph xs ws) $ EAt e1' e2' 
+               _ -> tyerror x e
+      ECycle e -> 
+          let e' = infer env e
+          in case tyinfo e' of 
+               TyGraph xs ys -> 
+                   Info (x,TyGraph xs (S.difference ys xs)) $ ECycle e' 
+      EDoc s   -> Info (x,TyGraph dM S.empty) $ EDoc s 
+      EIf e1 e2 e3 ->
+          let e1' = infer env e1 
+              e2' = infer env e2
+              e3' = infer env e3
+          in case (tyinfo e1', tyinfo e2', tyinfo e3') of 
+               (TyOther _, TyGraph xs2 ys2, TyGraph xs3 ys3) 
+                   | xs2 == xs3 ->
+                       Info (x,TyGraph xs2 (S.union ys2 ys3)) $ EIf e1' e2' e3'
+               _ -> tyerror x e
+      ERec (l,g,e1) e2 ->
+          let Info (x1,t) eb1' = infer ((l,TyOther False):(g,TyGraph dM S.empty):env) e1 
+              e2' = infer env e2 
+          in case (t,tyinfo e2') of 
+               (TyGraph xs1 ys1, TyGraph xs2 ys2) 
+                  | S.isSubsetOf ys1 xs1 && S.null xs2 && S.null ys2 ->
+                      Info (x, TyGraph S.empty S.empty) ENull 
+                  | S.isSubsetOf ys1 xs1 && S.null ys2 -> 
+                      foldr1 (\a b -> 
+                                  let TyGraph axs ays = tyinfo a 
+                                      TyGraph bxs bys = tyinfo b 
+                                  in Info (x, TyGraph (S.union axs bxs) (S.union ays bys)) $ 
+                                          EDUni a b) $ 
+                      do { m <- S.toList xs2 
+                         ; let e2m = Info (x, TyGraph (S.singleton m) ys2) $
+                                       (EIMark m (Info (x, TyGraph dM ys2) $
+                                                   EAt (Info (x, TyGraph dM (S.singleton m)) $ EOMark m)
+                                                       e2'))
+                         ; return $ Info (x,TyGraph (S.map (\x -> extend x m) xs1) S.empty) $
+                               ERec (l,g,Info (x1, TyGraph xs1 ys1) eb1') e2m }
+                      -- Info (x,TyGraph (extends xs1 xs2) S.empty) $ 
+                      --      ERec (l,g,Info (x1,TyGraph xs1 ys1) eb1') e2'
+               _ -> tyerror x e
+      ELet n e1 e2 ->
+          let e1' = infer env e1 
+              e2' = infer ((n,tyinfo e1'):env) e2 
+          in Info (x,tyinfo e2') $ ELet n e1' e2' 
+      EEq e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2 
+          in case (tyinfo e1', tyinfo e2') of 
+               (TyOther b1, TyOther b2) -> Info (x,TyOther (b1 || b2)) $ EEq e1' e2' 
+               _                  -> tyerror x e
+      EVar n -> 
+          let t = fromJust $ lookup n env 
+          in Info (x,t) (EVar n) 
+      ELabel n -> 
+          Info (x,TyOther False) (ELabel n) 
+      EBool b -> 
+          Info (x,TyOther False) (EBool b)
+      EAnd e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2 
+          in case (tyinfo e1', tyinfo e2') of 
+               (TyOther b1, TyOther b2) -> Info (x,TyOther (b1 || b2)) $ EAnd e1' e2' 
+               _                        -> tyerror x e 
+      EOr e1 e2 -> 
+          let e1' = infer env e1 
+              e2' = infer env e2 
+          in case (tyinfo e1', tyinfo e2') of 
+               (TyOther b1, TyOther b2) -> Info (x,TyOther (b1 || b2)) $ EOr e1' e2' 
+               _                        -> tyerror x e 
+      ENot e1 -> 
+          let e1' = infer env e1 
+          in case tyinfo e1' of 
+               TyOther b -> Info (x,TyOther b) $ ENot e1' 
+               _         -> tyerror x e 
+      EIsEmpty e -> 
+          let e' = infer env e 
+          in case tyinfo e' of 
+               TyGraph _ _ -> 
+                   Info (x,TyOther True) $ EIsEmpty e' 
+               _           -> tyerror x e 
+
+data FTy = FTyArr   FTy FTy 
+         | FTyGraph Int 
+         | FTyOther Bool 
+
+instance Show FTy where 
+    show x = "(" ++ go x ++ ")"
+        where
+          go (FTyArr x1 x2) = 
+              goP x1 ++ " --> " ++ go x2 
+          go (FTyGraph i) 
+             | i == 0 = "()"
+             | i == 1 = "G" 
+             | otherwise = 
+              "G^"++ show i 
+          go (FTyOther _) = "_" 
+          goP (x@(FTyArr _ _)) = "(" ++ go x ++ ")"
+          goP x = go x 
+
+infixr 3 --> 
+(-->) = FTyArr 
+
+                   
+convertT (TyGraph xs ys) = FTyArr (FTyGraph (S.size ys)) (FTyGraph (S.size xs))
+convertT (TyOther b)     = FTyOther b
+                              
+graphTypes n = FTyGraph n 
+
+gT0 = graphTypes 0 
+gT1 = graphTypes 1 
+
+iFAbs i n  e   = Info i (FAbs n e)
+iFApp e1 e2    = case info e1 of 
+                   FTyArr _ i -> Info i (FApp e1 e2) 
+                   _  -> error $ "Error: " ++ show e1 ++ "\n" ++ show e2
+iFCons e1 e2   = Info (graphTypes 1) $ FCons e1 e2 
+iFVar i n      = Info i (FVar n)
+iFTup es       = Info (graphTypes $ length es) (FTup es)
+iFEmp          = Info (graphTypes 1) $ FEmp 
+iFPrj n i      = Info (graphTypes n --> graphTypes 1) $ FPrj n i 
+iFUni e1 e2    = Info (graphTypes 1) $ FUni e1 e2 
+iFIf e1 e2 e3  = Info (info e2) $ FIf e1 e2 e3 
+
+convert :: IExp (a,Ty) -> IFExp (FTy) 
+convert ie = evalState (go ie) 0 
+    where 
+      newVar = do { i <- get; put (i+1); return $ IName i }
+      newVars n = mapM (\_ -> newVar) [1..n]
+      go (Info (x,t) e) = 
+          case e of 
+            ECons e1 e2 -> 
+                do { e1' <- go e1 
+                   ; e2' <- go e2 
+                   ; y   <- newVar 
+                   ; let FTyArr sT dT = convertT t 
+                   ; return $ iFAbs (convertT t) y $ 
+                          iFCons e1' (iFApp e2' (iFVar sT y)) }
+            EEmp -> 
+                do { y <- newVar 
+                   ; return $ iFAbs (convertT t) y iFEmp }
+            EUni e1 e2 -> 
+                do { e1' <- go e1 
+                   ; e2' <- go e2 
+                   ; let TyGraph xs ys  = t 
+                   ; let TyGraph xs1  ys1 = tyinfo e1 
+                   ; let TyGraph xs2  ys2 = tyinfo e2 
+                   ; y <- newVar
+                   ; let yT = graphTypes (S.size ys) 
+                   ; let dT  = graphTypes (S.size xs) 
+                   ; let sT  = graphTypes (S.size ys) 
+                   ; w1 <- newVar -- of type dT
+                   ; w2 <- newVar -- of type dT 
+                   ; let e1''= iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
+                   ; let e2''= iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let arr = iFAbs (dT --> dT --> dT) w1 $
+                                 iFAbs (dT --> dT) w2 $ 
+                                   iFTup [iFUni (iFApp (iFPrj (S.size xs) i)
+                                                       (iFVar dT w1))
+                                                (iFApp (iFPrj (S.size xs) i)
+                                                       (iFVar dT w2))
+                                                    | i <- [1..S.size xs] ]
+                   -- ; let arr = Info (x, w1T --> w2T --> dT) $ FAbs w1 
+                   --               (Info (x, w2T --> dT) $ (FAbs w2 
+                   --                 (Info (x,dT) $ (FTup  
+                   --               [Info (x, FTyGraph) $ FUni 
+                   --                   (Info (x,FTyGraph) $ FApp 
+                   --                         (Info (x,w1T --> FTyGraph) $ FPrj i)
+                   --                         (Info (x,w1T) $ FVar w1))
+                   --                   (Info (x,FTyGraph) $ FApp 
+                   --                         (Info (x,w2T --> FTyGraph) $ FPrj i)
+                   --                         (Info (x,w2T) $ FVar w2)) 
+                   --                       | i <- [1..S.size xs]]))))
+                   ; return $ iFAbs (sT --> dT) y $ 
+                                 iFApp (iFApp arr e1'') e2'' }
+                   -- ; return $ Info (x, convertT t) $ FAbs y 
+                   --              (Info (x,dT) $ FApp 
+                   --                  (Info (x,w2T --> dT) $ FApp arr 
+                   --                        (Info (x,w2T) $ FApp e1'' (Info (x,sT) (FVar y))))
+                   --                        (Info (x,w1T) $ FApp e2'' (Info (x,sT) (FVar y))))}
+            ENull ->
+                do { y <- newVar 
+                   ; return $ iFAbs (convertT t) y $ iFTup [] }
+            EDUni e1 e2 -> 
+                do { e1' <- go e1 
+                   ; e2' <- go e2 
+                   ; let TyGraph xs   ys  = t 
+                   ; let TyGraph xs1  ys1 = tyinfo e1 
+                   ; let TyGraph xs2  ys2 = tyinfo e2 
+                   ; let sT = graphTypes (S.size ys) 
+                   ; let dT = graphTypes (S.size xs) 
+                   ; y <- newVar 
+                   ; w1 <- newVar 
+                   ; w2 <- newVar 
+                   ; let w1T = graphTypes (S.size xs1) 
+                   ; let w2T = graphTypes (S.size xs2) 
+                   ; let e1'' = iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
+                   ; let e2'' = iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let arr  = iFAbs (w1T --> w2T --> dT) w1 $
+                                  iFAbs (w2T --> dT) w2 $ 
+                                      arrangeP (S.toList xs1) (S.toList xs2) (S.toList xs) 
+                                               (iFVar w1T w1) (iFVar w2T w2)
+                   ; return $ iFAbs (convertT t) y $ 
+                                iFApp (iFApp arr e1'') e2''}
+            EIMark m e -> go e 
+            EOMark m   ->
+                do { y <- newVar 
+                   ; return $ iFAbs (convertT t) y (iFVar (graphTypes 1) y)}
+            EAt e1 e2 ->
+                do { e1' <- go e1
+                   ; e2' <- go e2 
+                   ; let TyGraph _ ys1 = tyinfo e1 
+                   ; let TyGraph xs2 _ = tyinfo e2 
+                   ; y <- newVar 
+                   ; w <- newVar 
+                   ; let dT2 = graphTypes (S.size xs2) 
+                   ; let sT1 = graphTypes (S.size ys1)
+                   ; let FTyArr sT dT = convertT t 
+                   ; let e1'' = iFAbs (dT2 --> sT1) w $ 
+                                   iFApp e1' (selectP (S.toList xs2) (S.toList ys1) (iFVar dT2 w))
+                   ; return $ iFAbs (convertT t) y 
+                                 $ (iFApp e1'' (iFApp e2' (iFVar sT y)))}
+            ECycle e1-> 
+               do { e1' <- go e1
+                  ; let TyGraph xs1 ys1 = tyinfo e1 
+                  ; let TyGraph _   ys  = t -- ys1 = xs1 U ys
+                  ; let FTyArr sT dT = convertT t 
+                  ; y <- newVar 
+                  ; w <- newVar -- dT
+                  ; let sT1 = graphTypes (S.size ys1) 
+                  ; let dT1 = dT 
+                  ; let f = iFApp e1' (arrangeP (S.toList xs1) (S.toList ys) (S.toList ys1) (iFVar dT w) (iFVar sT y))
+                  ; return $ iFAbs (sT --> dT) y $ 
+                               (Info dT $ FFix (S.size xs1) (iFAbs (dT --> dT) w f)) }
+            EDoc s -> 
+                do { y <- newVar 
+                   ; return $ iFAbs (convertT t) y $ 
+                           Info (graphTypes 1) (FDoc s) }
+            EIf e1 e2 e3 -> 
+                do { e1' <- go e1 
+                   ; e2' <- go e2
+                   ; e3' <- go e3 
+                   ; let TyGraph _ ys = t
+                   ; let TyGraph _ ys2 = tyinfo e2 
+                   ; let TyGraph _ ys3 = tyinfo e3
+                   ; let sT = graphTypes (S.size ys) 
+                   ; y <- newVar 
+                   ; let e2'' = iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let e3'' = iFApp e3' (selectP (S.toList ys) (S.toList ys3) (iFVar sT y)) 
+                   ; return $ iFAbs (convertT t) y $ 
+                                (iFIf e1' e2'' e3'') }
+            ERec (l,g,e1) e2 -> 
+                do { let TyGraph xs1 ys1 = tyinfo e1 
+                   ; let TyGraph xs2 _   = tyinfo e2 
+                   ; e1' <- go e1
+                   ; e2' <- go e2 
+                   ; gx  <- newVar 
+                   ; tmp <- newVar 
+                   ; w   <- newVar 
+                   ; let zT = graphTypes (S.size xs1) 
+                   ; let dT = graphTypes (S.size xs1 * S.size xs2) 
+                   ; let e1'' = iFAbs (zT --> zT) w $ 
+                                  iFApp e1' (selectP (S.toList xs1) (S.toList ys1) (iFVar zT w))
+                   ; let f    = iFAbs (FTyOther False --> gT1 --> zT --> zT) l $ 
+                                  (iFAbs (gT1 --> zT --> zT) gx $ 
+                                      (iFApp (iFAbs ((gT0 --> gT1) --> zT --> zT) g $ e1'') 
+                                             (iFAbs (gT0 --> gT1) tmp $ (iFVar (graphTypes 1) gx ))))
+                   ; let para   = Info (gT1 --> zT) $ FPara (S.size xs1) f 
+                   ; y <- newVar 
+                   ; return $ iFAbs (convertT t) y $
+                                 iFApp para (iFApp e2' (iFVar gT1 y)) }
+            ELet n e1 e2 ->
+                do { e1' <- go e1
+                   ; e2' <- go e2
+                   ; let e1T = info e1' 
+                   ; let e2T = info e2' 
+                   ; return $ iFApp (iFAbs (e1T --> e2T) n e2') e1' }
+            EEq e1 e2 ->
+                do { e1' <- go e1 
+                   ; e2' <- go e2 
+                   ; return $ Info (convertT t) $ FEq e1' e2' }
+            EVar x ->
+                return $ Info (convertT t) $ FVar x 
+            ELabel l -> 
+                return $ Info (convertT t) $ FLabel l 
+            EBool  b -> 
+                return $ Info (convertT t) $ FBool b 
+            EAnd e1 e2 -> 
+                do { e1' <- go e1
+                   ; e2' <- go e2 
+                   ; return $ Info (convertT t) $ FAnd e1' e2' }
+            EOr e1 e2 -> 
+                do { e1' <- go e1
+                   ; e2' <- go e2 
+                   ; return $ Info (convertT t) $ FOr e1' e2' }
+            ENot e1  -> 
+                do { e1' <- go e1
+                   ; return $ Info (convertT t) $ FNot e1' }
+            EIsEmpty e1 -> 
+                do { e1' <- go e1
+                   ; let TyGraph xs1 ys1 = tyinfo e1 
+                   ; case S.toList xs1 of 
+                       []   -> return $ Info (FTyOther False) $ FBool True
+                       lxs1 -> 
+                           do { let tt = Info (FTyOther False) $ FBool True 
+                              ; let ff = Info (FTyOther False) $ FBool False 
+                              ; let myand x y = iFIf x (iFIf y tt ff) ff
+                              ; let arg = iFTup [ iFEmp | _ <- S.toList ys1 ]
+                              ; let res = case lxs1 of 
+                                            [m] -> Info (FTyOther True) $ FIsEmpty $ 
+                                                      iFApp e1' arg 
+                                            _   -> foldr myand tt $
+                                                   [ Info (FTyOther True) $ FIsEmpty $
+                                                          iFApp (iFPrj (length lxs1) i)
+                                                                    (iFApp e1' arg)
+                                                                        | i <- [1..length lxs1]]
+                              ; return res }}
+                                        
+
+
+selectP :: Eq a => [a] -> [a] -> IFExp FTy -> IFExp FTy
+selectP xs ys k = 
+    let l = length xs in 
+    iFTup [ iFApp (iFPrj l (fromJust $ elemIndex y xs)) k | y <- ys ]
+
+arrangeP :: Eq a => [a] -> [a] -> [a] -> IFExp FTy -> IFExp FTy -> IFExp FTy
+arrangeP xs1 xs2 xs k1 k2 = 
+    iFTup [ check x | x <- xs ]
+        where
+          l1 = length xs1 
+          l2 = length xs2 
+          check x = case elemIndex x xs1 of
+                      Just i -> iFApp (iFPrj l1 i) k1 
+                      Nothing -> 
+                          case elemIndex x xs2 of 
+                            Just i -> iFApp (iFPrj l2 i) k2 
+                       
+----
+                
+freeVars e = go e [] []
+    where
+      go (Info _ e) bound r =
+          case e of 
+            FCons e1 e2 -> go e2 bound (go e1 bound r)
+            FUni  e1 e2 -> go e2 bound (go e1 bound r) 
+            FTup  es    -> foldl (\r a -> go a bound r) r es 
+            FApp e1 e2 -> go e2 bound (go e1 bound r)
+            FAbs x e   -> go e (x:bound) r 
+            FVar x     -> if elem x bound then r else x:r 
+            FFix _ f   -> go f bound r 
+            FPara _ f  -> go f bound r 
+            FIf e1 e2 e3 -> go e3 bound (go e2 bound (go e1 bound r))
+            FEq e1 e2  -> go e2 bound (go e1 bound r)
+            FIsEmpty e -> go e bound r 
+            FAnd e1 e2 -> go e2 bound (go e1 bound r)
+            FOr  e1 e2 -> go e2 bound (go e1 bound r)
+            FNot e1    -> go e1 bound r 
+            _          -> r 
+
+doesOccurFree x e = x `elem` freeVars e
+
+doesOccurOnce x e = 
+    case filter (==x) $ freeVars e of 
+      [_] -> True 
+      _   -> False
+
+replace y t e = repl e
+    where 
+      body (Info _ x) = x 
+      repl (Info t x) = Info t (go x)
+      go e = 
+          case e of 
+            FCons e1 e2  -> FCons (repl e1) (repl e2) 
+            FUni  e1 e2  -> FUni  (repl e1) (repl e2)
+            FTup  es     -> FTup  (map repl es)
+            FApp e1 e2   -> FApp  (repl e1) (repl e2)
+            FAbs x e     -> if x == y then FAbs x e else FAbs x (repl e)
+            FVar x       -> if x == y then body t else FVar x 
+            FFix i f     -> FFix i (repl f)
+            FPara i f    -> FPara i (repl f)
+            FIf e1 e2 e3 -> FIf (repl e1) (repl e2) (repl e3)
+            FEq e1 e2    -> FEq (repl e1) (repl e2)
+            FAnd e1 e2   -> FAnd (repl e1) (repl e2)
+            FOr  e1 e2   -> FOr  (repl e1) (repl e2)
+            FNot e1      -> FNot (repl e1)
+            FIsEmpty e   -> FIsEmpty (repl e)
+            x            -> x 
+
+
+
+doesOccurUnderPrj y e = go e 
+    where
+      go (Info _ e) =
+          case e of 
+            FCons e1 e2  -> go e1 && go e2
+            FUni  e1 e2  -> go e1 && go e2
+            FTup  es     -> all go es
+            FApp e1 e2   -> 
+                case (e1,e2) of 
+                  (Info _ (FPrj _ _), Info _ (FVar x)) 
+                             | x == y -> True
+                  _ ->
+                      go e1 && go e2
+            FAbs x e     -> if x == y then True  else go e
+            FVar x       -> if x == y then False else True
+            FFix i f     -> go f 
+            FPara i f    -> go f 
+            FIf e1 e2 e3 -> go e1 && go e2 && go e3 
+            FEq e1 e2    -> go e1 && go e2 
+            FAnd e1 e2   -> go e1 && go e2
+            FOr  e1 e2   -> go e1 && go e2 
+            FNot e1      -> go e1 
+            FIsEmpty e   -> go e 
+
+            x            -> True
+
+replacePrj y es e = repl e
+    where
+      body (Info _ e) = e 
+      repl (Info i e) = Info i (go e)
+      go e =
+          case e of 
+            FCons e1 e2 -> FCons (repl e1) (repl e2)
+            FUni  e1 e2 -> FUni  (repl e1) (repl e2)
+            FTup  es    -> FTup  (map repl es)
+            FApp e1 e2  ->
+                case (e1,e2) of 
+                  (Info _ (FPrj n i), Info _ (FVar x))
+                      | x == y -> 
+                          body $ es !! i
+                  _ -> 
+                      FApp (repl e1) (repl e2)
+            FAbs x e -> if x == y then FAbs x e else FAbs x (repl e)
+            FVar x   -> FVar x 
+            FFix i f -> FFix i (repl f)
+            FPara i f -> FPara i (repl f)
+            FIf e1 e2 e3 -> FIf (repl e1) (repl e2) (repl e3)
+            FEq e1 e2    -> FEq (repl e1) (repl e2)
+            FAnd e1 e2   -> FAnd (repl e1) (repl e2)
+            FOr  e1 e2   -> FOr  (repl e1) (repl e2)
+            FNot e1      -> FNot (repl e1)
+            FIsEmpty e   -> FIsEmpty (repl e)
+            x            -> x 
+
+-- simplify :: IFExp a -> IFExp a       
+simplify (Info x e) = 
+    let e' = go e 
+    in Info x e'
+    where
+      body (Info _ e) = e 
+      go e = case e of 
+             FEmp -> FEmp 
+             FCons e1 e2 -> 
+                 FCons (simplify e1) (simplify e2)
+             FUni  e1 e2 ->
+                 case (simplify e1, simplify e2) of 
+                   (Info _ FEmp, e2') -> body e2' 
+                   (e1', Info _ FEmp) -> body e1'
+                   (e1',  e2') -> FUni e1' e2' 
+             FTup [e] -> body $ simplify e 
+             FTup es  -> FTup $ map simplify es 
+             FPrj n i -> FPrj n i 
+             FAbs n e -> 
+                 case simplify e of 
+                   Info _ (FApp e' (Info _ (FVar y))) 
+                       | n == y && not (doesOccurFree y e) ->
+                           body $ simplify e' 
+                   e' -> 
+                       FAbs n e'
+             FVar x   -> FVar x 
+             FFix i f -> FFix i (simplify f)
+             FPara i f -> FPara i (simplify f)
+             FDoc s    -> FDoc s
+             FBool b   -> FBool b 
+             FIf e1 e2 e3 -> FIf (simplify e1) (simplify e2) (simplify e3)
+             FEq e1 e2    -> FEq (simplify e1) (simplify e2)
+             FAnd e1 e2   -> FAnd (simplify e1) (simplify e2)
+             FOr  e1 e2   -> FOr  (simplify e1) (simplify e2)
+             FNot e1      -> FNot (simplify e1)
+             FLabel l     -> FLabel l 
+             FIsEmpty e   -> FIsEmpty (simplify e)
+             FApp e1 e2 ->
+                 case simplify e1 of 
+                   e1'@(Info _ (FAbs n e11))
+                       | not (doesOccurFree n e11) ->
+                           body $ e11
+                       | doesOccurOnce n e11 ->
+                           body $ simplify $ replace n e2 e11
+                       | otherwise -> 
+                           case simplify e2 of 
+                             e2'@(Info _ (FTup es)) -> 
+                                 if doesOccurUnderPrj n e11 then 
+                                     body $ replacePrj n es e11 
+                                 else
+                                     FApp e1' e2' 
+                             e2' -> 
+                                 if simpleEnough e2' then 
+                                     body $ replace n e2' e11
+                                 else 
+                                     FApp e1' e2'
+                   Info _ (FPrj 1 _) -> 
+                       body $ simplify e2
+                   e1' -> 
+                       FApp e1' (simplify e2)
+      simpleEnough (Info _ (FVar v)) = True 
+      simpleEnough (Info _ (FApp (Info _ (FPrj _ _)) (Info _ (FVar v)))) = True 
+      simpleEnough (Info _ FEmp) = True 
+      simpleEnough (Info _ (FBool _)) = True 
+      simpleEnough (Info _ (FDoc _)) = True 
+      simpleEnough (Info _ (FLabel _)) = True 
+      simpleEnough _ = False 
+                          
+
+          
+ppr (Info t e) =
+    case e of 
+      FEmp        -> text "end"
+      FCons e1 e2 -> 
+          case e2 of 
+            Info _ (FCons _ _) -> 
+                pprP e1 <+> text ">:" <+> ppr e2 
+            _ -> 
+                pprP e1 <+> text ">:" <+> pprP e2 
+      FUni e1 e2  -> 
+          let retrieveUnion (Info _ (FUni e1 e2)) = e1:retrieveUnion e2 
+              retrieveUnion e                     = [e]
+              es2 = retrieveUnion e2 
+          in text "unionsG" <+> brackets (sep (punctuate comma $ map ppr (e1:es2)))
+      FTup []  -> text "return []"
+      FTup es  -> sep [text "sequence",
+                       nest 2 $ brackets (sep $ punctuate comma $ map ppr es)]
+      FPrj _ i -> text "return ." <+> parens (text "!! " <> text (show i)) 
+      FApp e1 e2 ->
+          case info e2 of 
+            FTyGraph _ -> 
+                case e2 of 
+                  Info _ (FVar y) -> 
+                      case e1 of 
+                        Info _ (FPrj _ i) ->
+                            text "return" <+> parens (text (show y) <+> text "!!" <+> text (show i))
+                        _ -> 
+                            pprP e1 <+> text (show y)
+                  _ -> 
+                      sep [pprP e1 <+> text "=<<", nest 2 (pprP e2)]
+            _ -> 
+                pprP e1 <+> pprP e2 
+      FAbs n e   ->
+          let retrieveAbs (Info _ (FAbs n' e)) = 
+                  let (ns,e') = retrieveAbs e 
+                  in  (n':ns, e')
+              retrieveAbs e = ([],e) 
+              (ns,e') = retrieveAbs e 
+          in parens $ sep [text "\\" <+> hsep (map (text . show) $ n:ns) <+> text "->", 
+                           nest 2 $ ppr e']      
+      FVar v ->
+          case t of 
+            FTyGraph 0 -> text "return []" 
+            FTyGraph _ -> text "return" <+> text (show v)
+            _          -> text (show v)
+      FFix i v -> 
+          if i == 1 then 
+              text "fixG" <+> pprP v 
+          else 
+              text "gfixG" <+> text (show i) <+> pprP v 
+      FPara i f -> 
+          if i == 1 then 
+              text "paraG" <+> pprP f 
+          else 
+              text "gparaG" <+> text (show i) <+> pprP f 
+      FIf e1 e2 e3 -> 
+          case info e1 of 
+            FTyOther True -> 
+                sep [ text "(\\b t f -> b >>= (\\x -> if x then t else f))",
+                      pprP e1, pprP e2, pprP e3 ]
+            _  -> 
+                sep [ text "if" <+> ppr e1 <+> text "then",
+                      nest 2 (ppr e2),
+                      text "else", 
+                      nest 2 (ppr e3) ]
+      FEq e1 e2 -> 
+          case (info e1, info e2) of 
+            (FTyOther False, FTyOther False) -> 
+                pprP e1 <+> text "==" <+> pprP e2 
+            _ ->
+                text "liftM2 (==)" <+> tryLift (info e1) (pprP e1) <+> tryLift (info e2) (pprP e2)
+      FAnd e1 e2 -> 
+          case (info e1, info e2) of 
+            (FTyOther False, FTyOther False) -> 
+                pprP e1 <+> text "&&" <+> pprP e2 
+            _ ->
+                text "liftM2 (&&)" <+> tryLift (info e1) (pprP e1) <+> tryLift (info e2) (pprP e2)
+      FOr  e1 e2 ->
+          case (info e1, info e2) of 
+            (FTyOther False, FTyOther False) -> 
+                pprP e1 <+> text "||" <+> pprP e2 
+            _ ->
+                text "liftM2 (||)" <+> tryLift (info e1) (pprP e1) <+> tryLift (info e2) (pprP e2)
+      FNot e1 -> 
+          case info e1 of 
+            FTyOther False -> 
+                text "not" <+> pprP e1
+            FTyOther True ->
+                text "not =<<" <+> pprP e1 
+      FLabel (LConst s) ->
+          text "LConst" <+> text (show s) 
+      FLabel (LString s) -> 
+          text "LString" <+> text (show s) 
+      FLabel (LInt n) ->
+          text "LInt"    <+> text (show n) 
+      FLabel (LBool n) -> 
+          text "LBool"   <+> text (show n) 
+      FBool b -> 
+          text (show b) 
+      FIsEmpty e -> 
+          text "isEmptyG" <+> text "=<<" <+> pprP e 
+    where
+      tryLift (FTyOther True)  b = b
+      tryLift (FTyOther False) b = parens $ text "return" <+> b 
+
+pprP (x@(Info t e)) =
+    case e of 
+      FEmp    -> ppr x 
+      FBool _ -> ppr x 
+      FAbs _ _ -> ppr x 
+      FVar _  -> case t of FTyGraph _ -> parens (ppr x)
+                           _          -> ppr x 
+      _ -> parens (ppr x) 
+      
+      
+      
+
+            
+                             
+                   
+    

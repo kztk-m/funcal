@@ -5,22 +5,17 @@
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT, G, Memoizable
                             , empG, consG, unionG, unionsG, gfixG, gparaG
-                            , toGraph, toGraph', fromGraph ) where 
+                            , toGraph, toGraph', fromGraph, isEmptyG ) where 
 
 import Data.IORef 
 import Data.Unique 
 
-import Data.Map (Map)
 import qualified Data.Map as M
-
-import Data.Set (Set)
 import qualified Data.Set as S 
 
 import Control.Monad 
 import Control.Monad.Identity 
 import Control.Monad.Writer 
-
-import Debug.Trace 
 
 import System.IO.Unsafe 
 
@@ -148,6 +143,7 @@ gfixG !n f = do { xs <- mapM (\_ -> init) [1..n]
       assign (GRef _ r) g = writeRef r g 
 
 {-# SPECIALIZE resolve :: Unique -> IORef (G a) -> Memo (G a) #-}
+resolve :: Memoizable m => Unique -> IORef (G a) -> m (G a) 
 resolve u ref = do { memo <- newRef (S.singleton u)
                    ; go ref memo False }
     where 
@@ -198,6 +194,30 @@ gparaG !n f arg = do { m <- newRef M.empty
                               ; rs <- go v memo 
                               ; sequence_ $ zipWith assign ws rs 
                               ; return $ ws }}
+
+{-# SPECIALIZE isEmptyG :: (Monad m, Functor m) => G a -> MemoT m Bool #-}
+{-# SPECIALIZE isEmptyG :: G a -> Memo Bool #-}
+isEmptyG :: Memoizable m => G a -> m Bool 
+isEmptyG v = do { memo <- newRef S.empty 
+                ; go memo v }
+    where
+      go memo v = case v of 
+                    GEmp      -> return True 
+                    GCons _ _ -> return True
+                    GUnion g1 g2 -> 
+                        do { b1 <- go memo g1 
+                           ; b2 <- go memo g2 
+                           ; return $ b1 && b2 }
+                    GRef uid r ->
+                        do { tb <- readRef memo 
+                           ; if S.member uid tb then 
+                                 return True 
+                             else 
+                                 do { writeRef memo (S.insert uid tb)
+                                    ; v' <- resolve uid r 
+                                    ; go memo v' }}
+                    
+
 
 {-# SPECIALIZE toGraph' :: G a -> Memo (Graph a) #-}
 {-# SPECIALIZE toGraph' :: (Monad m, Functor m) => G a -> MemoT m (Graph a) #-}
@@ -286,7 +306,7 @@ fromGraph graph' =
 
 
 
------
+{-
 test1 = fmap head $ gfixG 1 (\[x] -> sequence [consG "A" (return x)])
 
 test2 = fmap head $ gfixG 3 $ 
@@ -313,3 +333,4 @@ a2d_xc = gparaG 1 (\a _ [x] ->
                             else
                                 sequence [consG a (return x)])
                              
+-}
