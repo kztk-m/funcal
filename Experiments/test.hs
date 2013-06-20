@@ -178,8 +178,8 @@ pim2psmTest n = do putD $ "PIM2PSM"
                    qTest (\v -> DB.PIM2PSM.query (\_ -> return v) []) g n 
 
 mytest = do { seqTest 30000 5
-            ; latTest 300   5
-            ; comTest 300   5 
+            ; latTest 200   5
+            ; comTest 200   5 
             ; c2oTest 10
             ; class6Test 10 
             ; pim2psmTest 10 }
