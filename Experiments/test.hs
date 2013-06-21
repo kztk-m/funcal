@@ -41,12 +41,12 @@ elim = foldG (\a r -> r)
 --                                   else           end 
 --                              ) g)
 
-aloop :: Memoizable m => Int -> m (G m Label)
+aloop :: Int -> Memo (G Memo Label)
 aloop k = head =<< 
     gfixG k (\m -> do { x <- m 
                       ; return $ map (\y -> LConst "a" >: y) (tail x ++ [head x])})
 
-aseq :: Memoizable m => Int -> m (G m Label) 
+aseq :: Int -> Memo (G Memo Label) 
 aseq k = head =<<
          gfixG k (\m -> do { x <- m
                            ; return $ map (\y -> LConst "a" >: y) (tail x)})
@@ -116,7 +116,7 @@ completeG k =
     where
       vs = [0 .. k]
 
-lat :: Memoizable m => Int -> m (G m Label) 
+lat :: Int -> Memo (G Memo Label) 
 lat k = fromGraph $ latRaw k 
           
 sizeG (Graph v e r) = (length v, length e)
@@ -185,9 +185,9 @@ pim2psmTest n = do putD $ "PIM2PSM"
 mytest = do { seqTest 30000 5
             ; latTest 200   5
             ; comTest 200   5 
-            -- ; c2oTest 10
-            -- ; class6Test 10 
-            -- ; pim2psmTest 10 
+            ; c2oTest 10
+            ; class6Test 10 
+            ; pim2psmTest 10 
             }
 
 main = class6Test 10 

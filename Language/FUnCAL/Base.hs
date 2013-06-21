@@ -2,7 +2,8 @@
              UndecidableInstances, BangPatterns,
              NoMonomorphismRestriction, IncoherentInstances  #-}
 
-module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT, G, Memoizable
+module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT
+                            , G, Memoizable, LazyG 
                             , empG, consG, unionG, unionsG
                             , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
                             , toGraph, toGraph', fromGraph

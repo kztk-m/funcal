@@ -7,7 +7,7 @@ import Data.List
 import Control.Monad 
 import Util
 
--- db :: a -> Memo (G Memo Label)
+db :: a -> LazyG Memo Label
 db = 
     (\ t237 ->
        (nthM 21) (gfixG 22 (\ t236 ->
@@ -55,7 +55,7 @@ db =
                                           (LConst "Association") >: ((nthM 1) t236)]])))
 
 
-
+query :: ([t] -> LazyG Memo Label) -> [t] -> LazyG Memo Label 
 query xdb = 
     (\ xtables t946 ->
        paraG (\ xL10 t943 ->
