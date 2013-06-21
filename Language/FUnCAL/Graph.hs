@@ -13,11 +13,6 @@ data Edge  a = Eps    -- ^ epsilon edge
              | Lab a  -- ^ normal edge 
                deriving (Eq,Ord)
                         
--- instance Eq a => Eq (Edge a) where 
---   Eps == Eps = True
---   (Lab a) == (Lab b) = a == b 
---   _ == _ = False
-               
                
 instance NFData  a => NFData (Edge a) where 
   rnf Eps     = ()

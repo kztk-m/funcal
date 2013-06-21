@@ -547,16 +547,16 @@ simplify (Info ty e) =
                        | n == y && not (doesOccurFree y e) ->
                            body $ simplify e' 
                    e' -> 
-                       if doesOccurUnderPrj n e' && True then 
-                           let FTyArr sT dT = ty 
-                           in case sT of 
-                                FTyGraph len | len > 1 -> 
-                                   let ns = [ Name $ show n ++ "_" ++ show i
-                                                  | i <- [1..len]]
-                                   in FAbsT ns $ replacePrj n [ Info gT1 (FVar m) | m <- ns ] e' 
-                                _ -> 
-                                    FAbs n e' 
-                       else 
+                       -- if doesOccurUnderPrj n e' && True then 
+                       --     let FTyArr sT dT = ty 
+                       --     in case sT of 
+                       --          FTyGraph len | len > 1 -> 
+                       --             let ns = [ Name $ show n ++ "_" ++ show i
+                       --                            | i <- [1..len]]
+                       --             in FAbsT ns $ replacePrj n [ Info gT1 (FVar m) | m <- ns ] e' 
+                       --          _ -> 
+                       --              FAbs n e' 
+                       -- else 
                            FAbs n e'
              FVar x   -> FVar x 
              FFix i f -> FFix i (simplify f)
@@ -640,23 +640,27 @@ ppr (Info t e) =
               es2 = retrieveUnion e2 
           in text "unionsG" <+> brackets (sep (punctuate comma $ map ppr (e1:es2)))
       FTup []  -> text "return []"
-      FTup es  -> sep [text "sequence",
+      FTup es  -> sep [text "return",
                        nest 2 $ brackets (sep $ punctuate comma $ map ppr es)]
-      FPrj _ i -> text "return ." <+> parens (text "!! " <> text (show i)) 
+      FPrj _ i -> text "nthM " <> text (show i)
       FApp e1 e2 ->
           case info e2 of 
             FTyGraph _ -> 
                 case e2 of 
                   Info _ (FVar y) -> 
-                      case e1 of 
-                        Info _ (FPrj _ i) ->
-                            text "return" <+> parens (text (show y) <+> text "!!" <+> text (show i))
-                        _ -> 
-                            pprP e1 <+> text (show y)
+                      pprP e1 <+> text (show y)
                   Info _ (FTup []) ->
                       pprP e1 <+> text "[]"
                   _ -> 
-                      sep [pprP e1 <+> text "=<<", nest 2 (pprP e2)]
+                      case e1 of 
+                        Info _ (FPara i f) ->
+                            if i == 1 then 
+                                text "paraG" <+> pprP f <+> pprP e2 
+                            else
+                                text "gparaG" <+> text (show i) <+> pprP f <+> pprP e2 
+                        _ -> 
+                            pprP e1 <+> pprP e2 
+                            -- sep [pprP e1 <+> text "=<<", nest 2 (pprP e2)]
             _ -> 
                 pprP e1 <+> pprP e2 
       FAbsT ns e  ->
@@ -672,8 +676,8 @@ ppr (Info t e) =
                            nest 2 $ ppr e']      
       FVar v ->
           case t of 
-            FTyGraph 0 -> text "return []" 
-            FTyGraph _ -> text "return" <+> text (show v)
+            -- FTyGraph 0 -> text "return []" 
+            -- FTyGraph _ -> text "return" <+> text (show v)
             _          -> text (show v)
       FFix i v -> 
           if i == 1 then 
@@ -688,7 +692,7 @@ ppr (Info t e) =
       FIf e1 e2 e3 -> 
           case info e1 of 
             FTyOther True -> 
-                sep [ text "(\\b t f -> b >>= (\\x -> if x then t else f))",
+                sep [ text "ifM", 
                       pprP e1, pprP e2, pprP e3 ]
             _  -> 
                 sep [ text "if" <+> ppr e1 <+> text "then",
@@ -730,7 +734,7 @@ ppr (Info t e) =
       FBool b -> 
           text (show b) 
       FIsEmpty e -> 
-          text "isEmptyG" <+> text "=<<" <+> pprP e 
+          text "isEmptyG" <+> pprP e 
     where
       tryLift (FTyOther True)  b = b
       tryLift (FTyOther False) b = parens $ text "return" <+> b 
@@ -740,7 +744,7 @@ pprP (x@(Info t e)) =
       FEmp    -> ppr x 
       FBool _ -> ppr x 
       FAbs _ _ -> ppr x 
-      FVar _  -> case t of FTyGraph _ -> parens (ppr x)
+      FVar _  -> case t of -- FTyGraph _ -> parens (ppr x)
                            _          -> ppr x 
       _ -> parens (ppr x) 
       

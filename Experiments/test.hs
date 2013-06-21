@@ -1,4 +1,4 @@
-{-# LANGUAGE NoMonomorphismRestriction #-}
+{-# LANGUAGE NoMonomorphismRestriction, FlexibleInstances  #-}
 
 import Language.FUnCAL
 
@@ -16,21 +16,23 @@ import DB.PIM2PSM
 import Data.Char
 import Debug.Trace 
 
-instance NFData a => NFData (G a) where 
-    rnf x = rnf $ runMemo $ toGraph x 
+type GM a = G Memo a 
 
-eval x = runMemo $ x >>= toGraph' 
-evalRaw x = runMemo $ x >>= toGraph
+instance NFData a => NFData (G Memo a) where 
+    rnf x = rnf $ runMemo $ toGraph (return x)
 
-a2d_xc :: G Label -> Memo (G Label)
+eval x = runMemo $ toGraph' x
+evalRaw x = runMemo $ toGraph x 
+
+a2d_xc :: Memo (GM Label) -> Memo (GM Label)
 a2d_xc = foldG (\a r -> if a == LConst "a" then 
-                            LConst "d" >: return r 
+                            LConst "d" >: r 
                         else if a == LConst "c" then 
-                                 return r 
+                                 r 
                              else
-                                 a >: return r)
+                                 a >: r)
 -- elim :: GrEx String -> GrEx String 
-elim = foldG (\a r -> return r)
+elim = foldG (\a r -> r)
 
 -- consecutive :: GrEx String -> GrEx String 
 -- consecutive = forG (\a g -> 
@@ -39,13 +41,15 @@ elim = foldG (\a r -> return r)
 --                                   else           end 
 --                              ) g)
 
-aloop :: Memoizable m => Int -> m (G Label)
-aloop k = fromGraph $ eval $ fmap head $ 
-    gfixG k (\x -> mapM (\y -> LConst "a" >: return y) (tail x ++ [head x]))
+aloop :: Memoizable m => Int -> m (G m Label)
+aloop k = head =<< 
+    gfixG k (\m -> do { x <- m 
+                      ; return $ map (\y -> LConst "a" >: y) (tail x ++ [head x])})
 
-aseq :: Memoizable m => Int -> m (G Label) 
-aseq k = fromGraph $ eval $ fmap head $ 
-         gfixG k (\x -> mapM (\y -> LConst "a" >: return y) (tail x))
+aseq :: Memoizable m => Int -> m (G m Label) 
+aseq k = head =<<
+         gfixG k (\m -> do { x <- m
+                           ; return $ map (\y -> LConst "a" >: y) (tail x)})
 
 -- genChar c =
 --     let modulo = ord 'z' - ord 'a' + 1 in
@@ -112,7 +116,7 @@ completeG k =
     where
       vs = [0 .. k]
 
-lat :: Memoizable m => Int -> m (G Label) 
+lat :: Memoizable m => Int -> m (G m Label) 
 lat k = fromGraph $ latRaw k 
           
 sizeG (Graph v e r) = (length v, length e)
@@ -145,9 +149,10 @@ latRaw' k =
 -- main = do speedTest $ query (\_ -> customers) undefined
 -- main = do speedTest $ query (\_ -> pim_db1) undefined 
 
-qTest :: NFData a => (G a -> Memo (G a)) -> Memo (G a) -> Integer -> IO Double 
+qTest :: NFData a => (Memo (GM a) -> Memo (GM a)) -> Memo (GM a)
+                     -> Integer -> IO Double 
 qTest q i n = do speedTest $ runMemo i
-                 speedTests (\_ -> runMemo $ q =<< i ) [1..n]
+                 speedTests (\_ -> runMemo $ q i ) [1..n]
 
 putD s = do putStrLn $ s
             putStrLn $ replicate (length s) '-'
@@ -166,23 +171,24 @@ comTest k n = do putD $ "complete " ++ show k
 
 c2oTest n = do putD $ "C2O_Sel"
                let g = DB.C2O.db [] 
-               qTest (\v -> DB.C2O.query (\_ -> return v) []) g n 
+               qTest (\v -> DB.C2O.query (\_ -> v) []) g n 
 
 
 class6Test n = do putD $ "Class6"
                   let g = DB.Class6.db [] 
-                  qTest (\v -> DB.Class6.query (\_ -> return v) []) g n 
+                  qTest (\v -> DB.Class6.query (\_ -> v) []) g n 
 
 pim2psmTest n = do putD $ "PIM2PSM"
                    let g = DB.PIM2PSM.db [] 
-                   qTest (\v -> DB.PIM2PSM.query (\_ -> return v) []) g n 
+                   qTest (\v -> DB.PIM2PSM.query (\_ -> v) []) g n 
 
 mytest = do { seqTest 30000 5
             ; latTest 200   5
             ; comTest 200   5 
-            ; c2oTest 10
-            ; class6Test 10 
-            ; pim2psmTest 10 }
+            -- ; c2oTest 10
+            -- ; class6Test 10 
+            -- ; pim2psmTest 10 
+            }
 
 main = class6Test 10 
 --           putStrLn "seq 10000"
