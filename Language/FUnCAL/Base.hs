@@ -34,7 +34,9 @@ instance Functor Memo where
     fmap f (Memo a) = Memo (fmap f a)
 
 instance Monad Memo where 
+    {-# INLINE return #-}
     return x = Memo $ return x 
+    {-# INLINE (>>=) #-}
     (Memo x) >>= f = Memo $ x >>= (unMemo . f)
         where
           unMemo (Memo y) = y 

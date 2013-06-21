@@ -7,9 +7,8 @@ import Data.List
 import Control.Monad 
 import Util
 
-db :: a -> LazyG Memo Label
+db :: LazyG Memo Label
 db = 
-    (\ t237 ->
        (nthM 21) (gfixG 22 (\ t236 ->
                               return
                                 [unionsG [(LConst "name") >: (LConst "String") >: (LString "address") >: end,
@@ -52,11 +51,324 @@ db =
                                  (LConst "name") >: (LConst "String") >: (LString "String") >: end,
                                  (LConst "name") >: (LConst "String") >: (LString "Integer") >: end,
                                  unionsG [(LConst "Association") >: ((nthM 0) t236),
-                                          (LConst "Association") >: ((nthM 1) t236)]])))
+                                          (LConst "Association") >: ((nthM 1) t236)]]))
 
 
-query :: ([t] -> LazyG Memo Label) -> [t] -> LazyG Memo Label 
-query xdb = 
+query :: LazyG Memo Label -> LazyG Memo Label 
+query xdb =
+    (\ xtables ->
+       (paraG (\ xL10 xfv6 t833 ->
+                 if xL10 == (LConst "Table") then
+                   xL10 >: ((paraG (\ xL12 xfv7 t823 ->
+                                      if xL12 == (LConst "fkeys") then
+                                        xL12 >: ((paraG (\ xL14 xfv8 t813 ->
+                                                           if xL14 == (LConst "Fkey") then
+                                                             xL14 >: ((paraG (\ xL16 xref t803 ->
+                                                                                if xL16 == (LConst "ref") then
+                                                                                  ifM
+                                                                                  (isEmptyG ((paraG (\ xL xtable t743 ->
+                                                                                                       if xL == (LConst "Table") then
+                                                                                                         (paraG (\ xL xfv4 t735 ->
+                                                                                                                   if xL == (LConst "String") then
+                                                                                                                     (paraG (\ xrname xfv5 t727 ->
+                                                                                                                               (paraG (\ xL xfv1 t720 ->
+                                                                                                                                         if xL == (LConst "name") then
+                                                                                                                                           (paraG (\ xL xfv2 t712 ->
+                                                                                                                                                     if xL == (LConst "String") then
+                                                                                                                                                       (paraG (\ xtname xfv3 t704 ->
+                                                                                                                                                                 if xtname == xrname then
+                                                                                                                                                                   (LConst "ref") >: end
+                                                                                                                                                                 else
+                                                                                                                                                                   end)) xfv2
+                                                                                                                                                     else
+                                                                                                                                                       end)) xfv1
+                                                                                                                                         else
+                                                                                                                                           end)) xtable)) xfv4
+                                                                                                                   else
+                                                                                                                     end)) xref
+                                                                                                       else
+                                                                                                         end)) xtables))
+                                                                                  (xL16 >: xref)
+                                                                                  (xL16 >: ((paraG (\ xL xtable t791 ->
+                                                                                                      if xL == (LConst "Table") then
+                                                                                                        (paraG (\ xL xfv4 t783 ->
+                                                                                                                  if xL == (LConst "String") then
+                                                                                                                    (paraG (\ xrname xfv5 t775 ->
+                                                                                                                              (paraG (\ xL xfv1 t768 ->
+                                                                                                                                        if xL == (LConst "name") then
+                                                                                                                                          (paraG (\ xL xfv2 t760 ->
+                                                                                                                                                    if xL == (LConst "String") then
+                                                                                                                                                      (paraG (\ xtname xfv3 t752 ->
+                                                                                                                                                                if xtname == xrname then
+                                                                                                                                                                  (LConst "Table") >: xtable
+                                                                                                                                                                else
+                                                                                                                                                                  end)) xfv2
+                                                                                                                                                    else
+                                                                                                                                                      end)) xfv1
+                                                                                                                                        else
+                                                                                                                                          end)) xtable)) xfv4
+                                                                                                                  else
+                                                                                                                    end)) xref
+                                                                                                      else
+                                                                                                        end)) xtables))
+                                                                                else
+                                                                                  xL16 >: xref)) xfv8)
+                                                           else
+                                                             xL14 >: xfv8)) xfv7)
+                                      else
+                                        xL12 >: xfv7)) xfv6)
+                 else
+                   xL10 >: xfv6)) xtables) (paraG (\ xL xclass t695 ->
+                                                     if xL == (LConst "Class") then
+                                                       (paraG (\ xL xfv47 t641 ->
+                                                                 if xL == (LConst "is_persistent") then
+                                                                   (paraG (\ xL xfv48 t633 ->
+                                                                             if xL == (LConst "Boolean") then
+                                                                               (paraG (\ xL xanyv49 t625 ->
+                                                                                         if xL == (LBool True) then
+                                                                                           (\ xdests ->
+                                                                                              paraG (\ xL41 xtable t617 ->
+                                                                                                       if xL41 == (LConst "Table") then
+                                                                                                         ifM
+                                                                                                         (isEmptyG ((paraG (\ xL xcols t408 ->
+                                                                                                                              if xL == (LConst "cols") then
+                                                                                                                                (paraG (\ xL xfv36 t400 ->
+                                                                                                                                          if xL == (LConst "Column") then
+                                                                                                                                            (paraG (\ xL xfv37 t392 ->
+                                                                                                                                                      if xL == (LConst "name") then
+                                                                                                                                                        (paraG (\ xL xfv38 t384 ->
+                                                                                                                                                                  if xL == (LConst "String") then
+                                                                                                                                                                    (paraG (\ xcname xfv39 t376 ->
+                                                                                                                                                                              (LConst "Table") >: end)) xfv38
+                                                                                                                                                                  else
+                                                                                                                                                                    end)) xfv37
+                                                                                                                                                      else
+                                                                                                                                                        end)) xfv36
+                                                                                                                                          else
+                                                                                                                                            end)) xcols
+                                                                                                                              else
+                                                                                                                                end)) xtable))
+                                                                                                         (xL41 >: xtable)
+                                                                                                         (xL41 >: ((paraG (\ xL xcols t605 ->
+                                                                                                                             if xL == (LConst "cols") then
+                                                                                                                               (paraG (\ xL xfv36 t597 ->
+                                                                                                                                         if xL == (LConst "Column") then
+                                                                                                                                           (paraG (\ xL xfv37 t589 ->
+                                                                                                                                                     if xL == (LConst "name") then
+                                                                                                                                                       (paraG (\ xL xfv38 t581 ->
+                                                                                                                                                                 if xL == (LConst "String") then
+                                                                                                                                                                   (paraG (\ xcname xfv39 t573 ->
+                                                                                                                                                                             unionsG [xtable,
+                                                                                                                                                                                      (paraG (\ xL xfv28 t473 ->
+                                                                                                                                                                                                if xL == (LConst "attrs") then
+                                                                                                                                                                                                  (paraG (\ xL xfv29 t465 ->
+                                                                                                                                                                                                            if xL == (LConst "Attribute") then
+                                                                                                                                                                                                              (paraG (\ xL xfv33 t457 ->
+                                                                                                                                                                                                                        if xL == (LConst "is_primary") then
+                                                                                                                                                                                                                          (paraG (\ xL xfv34 t449 ->
+                                                                                                                                                                                                                                    if xL == (LConst "Boolean") then
+                                                                                                                                                                                                                                      (paraG (\ xL xanyv35 t441 ->
+                                                                                                                                                                                                                                                if xL == (LBool True) then
+                                                                                                                                                                                                                                                  (paraG (\ xL xfv30 t433 ->
+                                                                                                                                                                                                                                                            if xL == (LConst "name") then
+                                                                                                                                                                                                                                                              (paraG (\ xL xfv31 t425 ->
+                                                                                                                                                                                                                                                                        if xL == (LConst "String") then
+                                                                                                                                                                                                                                                                          (paraG (\ xpname xfv32 t417 ->
+                                                                                                                                                                                                                                                                                    if xcname == xpname then
+                                                                                                                                                                                                                                                                                      (LConst "pkey") >: xcols
+                                                                                                                                                                                                                                                                                    else
+                                                                                                                                                                                                                                                                                      end)) xfv31
+                                                                                                                                                                                                                                                                        else
+                                                                                                                                                                                                                                                                          end)) xfv30
+                                                                                                                                                                                                                                                            else
+                                                                                                                                                                                                                                                              end)) xfv29
+                                                                                                                                                                                                                                                else
+                                                                                                                                                                                                                                                  end)) xfv34
+                                                                                                                                                                                                                                    else
+                                                                                                                                                                                                                                      end)) xfv33
+                                                                                                                                                                                                                        else
+                                                                                                                                                                                                                          end)) xfv29
+                                                                                                                                                                                                            else
+                                                                                                                                                                                                              end)) xfv28
+                                                                                                                                                                                                else
+                                                                                                                                                                                                  end)) xclass,
+                                                                                                                                                                                      (paraG (\ xL xfv19 t560 ->
+                                                                                                                                                                                                if xL == (LConst "Class") then
+                                                                                                                                                                                                  (paraG (\ xL xfv25 t552 ->
+                                                                                                                                                                                                            if xL == (LConst "is_persistent") then
+                                                                                                                                                                                                              (paraG (\ xL xfv26 t544 ->
+                                                                                                                                                                                                                        if xL == (LConst "Boolean") then
+                                                                                                                                                                                                                          (paraG (\ xL xanyv27 t536 ->
+                                                                                                                                                                                                                                    if xL == (LBool True) then
+                                                                                                                                                                                                                                      (paraG (\ xL xfv20 t528 ->
+                                                                                                                                                                                                                                                if xL == (LConst "attrs") then
+                                                                                                                                                                                                                                                  (paraG (\ xL xfv21 t520 ->
+                                                                                                                                                                                                                                                            if xL == (LConst "Attribute") then
+                                                                                                                                                                                                                                                              (paraG (\ xL xfv22 t512 ->
+                                                                                                                                                                                                                                                                        if xL == (LConst "name") then
+                                                                                                                                                                                                                                                                          (paraG (\ xL xfv23 t504 ->
+                                                                                                                                                                                                                                                                                    if xL == (LConst "String") then
+                                                                                                                                                                                                                                                                                      (paraG (\ xaname xfv24 t496 ->
+                                                                                                                                                                                                                                                                                                (paraG (\ xL xdcname t489 ->
+                                                                                                                                                                                                                                                                                                          if xL == (LConst "name") then
+                                                                                                                                                                                                                                                                                                            if xcname == xaname then
+                                                                                                                                                                                                                                                                                                              (LConst "fkeys") >: (LConst "Fkey") >: (unionsG [(LConst "cols") >: xcols,
+                                                                                                                                                                                                                                                                                                                                                               (LConst "ref") >: xdcname])
+                                                                                                                                                                                                                                                                                                            else
+                                                                                                                                                                                                                                                                                                              end
+                                                                                                                                                                                                                                                                                                          else
+                                                                                                                                                                                                                                                                                                            end)) xfv19)) xfv23
+                                                                                                                                                                                                                                                                                    else
+                                                                                                                                                                                                                                                                                      end)) xfv22
+                                                                                                                                                                                                                                                                        else
+                                                                                                                                                                                                                                                                          end)) xfv21
+                                                                                                                                                                                                                                                            else
+                                                                                                                                                                                                                                                              end)) xfv20
+                                                                                                                                                                                                                                                else
+                                                                                                                                                                                                                                                  end)) xfv19
+                                                                                                                                                                                                                                    else
+                                                                                                                                                                                                                                      end)) xfv26
+                                                                                                                                                                                                                        else
+                                                                                                                                                                                                                          end)) xfv25
+                                                                                                                                                                                                            else
+                                                                                                                                                                                                              end)) xfv19
+                                                                                                                                                                                                else
+                                                                                                                                                                                                  end)) xdests])) xfv38
+                                                                                                                                                                 else
+                                                                                                                                                                   end)) xfv37
+                                                                                                                                                     else
+                                                                                                                                                       end)) xfv36
+                                                                                                                                         else
+                                                                                                                                           end)) xcols
+                                                                                                                             else
+                                                                                                                               end)) xtable))
+                                                                                                       else
+                                                                                                         xL41 >: xtable) ((paraG (\ xL xcname t216 ->
+                                                                                                                                    if xL == (LConst "name") then
+                                                                                                                                      (LConst "Table") >: (unionsG [(LConst "name") >: xcname,
+                                                                                                                                                                    paraG (\ xL xfv44 t203 ->
+                                                                                                                                                                             if xL == (LConst "Class") then
+                                                                                                                                                                               (paraG (\ xL xfv45 t195 ->
+                                                                                                                                                                                         if xL == (LConst "attrs") then
+                                                                                                                                                                                           (paraG (\ xL xfv46 t187 ->
+                                                                                                                                                                                                     if xL == (LConst "Attribute") then
+                                                                                                                                                                                                       (paraG (\ xL xcname t179 ->
+                                                                                                                                                                                                                 if xL == (LConst "name") then
+                                                                                                                                                                                                                   (paraG (\ xL xctype t171 ->
+                                                                                                                                                                                                                             if xL == (LConst "type") then
+                                                                                                                                                                                                                               (LConst "cols") >: (LConst "Column") >: (unionsG [(LConst "name") >: xcname,
+                                                                                                                                                                                                                                                                                 (LConst "type") >: xctype])
+                                                                                                                                                                                                                             else
+                                                                                                                                                                                                                               end)) xfv46
+                                                                                                                                                                                                                 else
+                                                                                                                                                                                                                   end)) xfv46
+                                                                                                                                                                                                     else
+                                                                                                                                                                                                       end)) xfv45
+                                                                                                                                                                                         else
+                                                                                                                                                                                           end)) xfv44
+                                                                                                                                                                             else
+                                                                                                                                                                               end) (unionsG [(LConst "Class") >: xclass,
+                                                                                                                                                                                              xdests])])
+                                                                                                                                    else
+                                                                                                                                      end)) xclass)) ((nthM 0) ((gparaG 9 (\ xL146 xdest t147 ->
+                                                                                                                                                                             if xL146 == (LConst "Association") then
+                                                                                                                                                                               return
+                                                                                                                                                                                 [end,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  (nthM 4) t147,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  end,
+                                                                                                                                                                                  (nthM 7) t147]
+                                                                                                                                                                             else
+                                                                                                                                                                               if xL146 == (LConst "Class") then
+                                                                                                                                                                                 return
+                                                                                                                                                                                   [end,
+                                                                                                                                                                                    end,
+                                                                                                                                                                                    end,
+                                                                                                                                                                                    unionsG [(nthM 1) t147,
+                                                                                                                                                                                             (LConst "Class") >: xdest],
+                                                                                                                                                                                    end,
+                                                                                                                                                                                    end,
+                                                                                                                                                                                    unionsG [(nthM 2) t147,
+                                                                                                                                                                                             (LConst "Class") >: xdest],
+                                                                                                                                                                                    end,
+                                                                                                                                                                                    end]
+                                                                                                                                                                               else
+                                                                                                                                                                                 if xL146 == (LConst "dest") then
+                                                                                                                                                                                   return
+                                                                                                                                                                                     [end,
+                                                                                                                                                                                      end,
+                                                                                                                                                                                      end,
+                                                                                                                                                                                      end,
+                                                                                                                                                                                      (nthM 3) t147,
+                                                                                                                                                                                      end,
+                                                                                                                                                                                      end,
+                                                                                                                                                                                      (nthM 6) t147,
+                                                                                                                                                                                      end]
+                                                                                                                                                                                 else
+                                                                                                                                                                                   if xL146 == (LConst "src_of") then
+                                                                                                                                                                                     return
+                                                                                                                                                                                       [(nthM 5) t147,
+                                                                                                                                                                                        (nthM 8) t147,
+                                                                                                                                                                                        (nthM 8) t147,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end]
+                                                                                                                                                                                   else
+                                                                                                                                                                                     return
+                                                                                                                                                                                       [end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end,
+                                                                                                                                                                                        end])) xclass))
+                                                                                         else
+                                                                                           end)) xfv48
+                                                                             else
+                                                                               end)) xfv47
+                                                                 else
+                                                                   end)) xclass
+                                                     else
+                                                       end) ((nthM 0) ((gparaG 3 (\ xL70 xasc t687 ->
+                                                                                    if xL70 == (LConst "Association") then
+                                                                                      return
+                                                                                        [(nthM 2) t687,
+                                                                                         end,
+                                                                                         end]
+                                                                                    else
+                                                                                      if xL70 == (LConst "dest") then
+                                                                                        return
+                                                                                          [end,
+                                                                                           end,
+                                                                                           unionsG [(nthM 1) t687,
+                                                                                                    xasc]]
+                                                                                      else
+                                                                                        if xL70 == (LConst "src") then
+                                                                                          return
+                                                                                            [end,
+                                                                                             end,
+                                                                                             unionsG [(nthM 1) t687,
+                                                                                                      xasc]]
+                                                                                        else
+                                                                                          return
+                                                                                            [end,
+                                                                                             end,
+                                                                                             end])) xdb)))
+
+
+
+
+query2 :: ([t] -> LazyG Memo Label) -> [t] -> LazyG Memo Label 
+query2 xdb = 
     (\ xtables t946 ->
        paraG (\ xL10 t943 ->
                 (\ xfv6 t945 ->

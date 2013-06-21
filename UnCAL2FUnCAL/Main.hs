@@ -4,7 +4,7 @@ import Parser
 import Lexer 
 import Converter 
 import System.Environment 
-
+import System.IO 
 import Text.PrettyPrint.HughesPJ
 
 main = do { vs <- getArgs 

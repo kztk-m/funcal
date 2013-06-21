@@ -7,9 +7,8 @@ import Data.List
 import Control.Monad 
 import Util
 
-db :: t -> Memo (G Memo Label)                            
+db :: Memo (G Memo Label)                            
 db =
-    (\ t157 ->
        (nthM 7) (gfixG 8 (\ t156 ->
                             return
                               [unionsG [(LConst "type") >: (LConst "shipping") >: end,
@@ -39,10 +38,74 @@ db =
                                         (LConst "no") >: (LInt 1003) >: end,
                                         (LConst "order_of") >: ((nthM 3) t156)],
                                unionsG [(LConst "customer") >: ((nthM 2) t156),
-                                        (LConst "customer") >: ((nthM 3) t156)]])))
+                                        (LConst "customer") >: ((nthM 3) t156)]]))
 
-query :: (t -> LazyG Memo Label) -> t -> LazyG Memo Label
+query :: LazyG Memo Label -> LazyG Memo Label 
 query xdb = 
+    paraG (\ xL xg t125 ->
+             if xL == (LConst "order") then
+               (paraG (\ xL xn t15 ->
+                         if xL == (LConst "customer_name") then
+                           (paraG (\ xnameL xAny t7 ->
+                                     if xnameL == (LString "Tanaka") then
+                                       (LConst "order") >: xg
+                                     else
+                                       end)) xn
+                         else
+                           end)) xg
+             else
+               end) ((paraG (\ xL xfv3 t119 ->
+                               if xL == (LConst "customer") then
+                                 (paraG (\ xL xo t111 ->
+                                           if xL == (LConst "order") then
+                                             (paraG (\ xL xc t103 ->
+                                                       if xL == (LConst "order_of") then
+                                                         (paraG (\ xL xdate t95 ->
+                                                                   if xL == (LConst "date") then
+                                                                     (paraG (\ xL xno t87 ->
+                                                                               if xL == (LConst "no") then
+                                                                                 (paraG (\ xL xa t79 ->
+                                                                                           if xL == (LConst "add") then
+                                                                                             (paraG (\ xL xname t71 ->
+                                                                                                       if xL == (LConst "name") then
+                                                                                                         (paraG (\ xL xcode t63 ->
+                                                                                                                   if xL == (LConst "code") then
+                                                                                                                     (paraG (\ xL xinfo t55 ->
+                                                                                                                               if xL == (LConst "info") then
+                                                                                                                                 (paraG (\ xL xfv1 t47 ->
+                                                                                                                                           if xL == (LConst "type") then
+                                                                                                                                             (paraG (\ xL xanyv2 t39 ->
+                                                                                                                                                       if xL == (LConst "shipping") then
+                                                                                                                                                         (LConst "order") >: (unionsG [(LConst "date") >: xdate,
+                                                                                                                                                                                       (LConst "no") >: xno,
+                                                                                                                                                                                       (LConst "customer_name") >: xname,
+                                                                                                                                                                                       (LConst "addr") >: xa])
+                                                                                                                                                       else
+                                                                                                                                                         end)) xfv1
+                                                                                                                                           else
+                                                                                                                                             end)) xa
+                                                                                                                               else
+                                                                                                                                 end)) xa
+                                                                                                                   else
+                                                                                                                     end)) xa
+                                                                                                       else
+                                                                                                         end)) xc
+                                                                                           else
+                                                                                             end)) xc
+                                                                               else
+                                                                                 end)) xo
+                                                                   else
+                                                                     end)) xo
+                                                       else
+                                                         end)) xo
+                                           else
+                                             end)) xfv3
+                               else
+                                 end)) xdb)
+
+
+query2 :: (t -> LazyG Memo Label) -> t -> LazyG Memo Label
+query2 xdb = 
     (\ t140 ->
        paraG (\ xL t137 ->
                 (\ xg t139 ->

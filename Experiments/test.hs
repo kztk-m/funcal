@@ -170,17 +170,17 @@ comTest k n = do putD $ "complete " ++ show k
                  qTest a2d_xc g n 
 
 c2oTest n = do putD $ "C2O_Sel"
-               let g = DB.C2O.db [] 
-               qTest (\v -> DB.C2O.query (\_ -> v) []) g n 
+               let g = DB.C2O.db 
+               qTest DB.C2O.query g n 
 
 
 class6Test n = do putD $ "Class6"
-                  let g = DB.Class6.db [] 
-                  qTest (\v -> DB.Class6.query (\_ -> v) []) g n 
+                  let g = DB.Class6.db  
+                  qTest DB.Class6.query g n 
 
 pim2psmTest n = do putD $ "PIM2PSM"
-                   let g = DB.PIM2PSM.db [] 
-                   qTest (\v -> DB.PIM2PSM.query (\_ -> v) []) g n 
+                   let g = DB.PIM2PSM.db 
+                   qTest DB.PIM2PSM.query g n 
 
 mytest = do { seqTest 30000 5
             ; latTest 200   5
@@ -190,7 +190,7 @@ mytest = do { seqTest 30000 5
             ; pim2psmTest 10 
             }
 
-main = class6Test 10 
+main = latTest 200 5 
 --           putStrLn "seq 10000"
 --           let v = aseq 10000
 --           speedTest v 

@@ -193,6 +193,7 @@ gT1 = graphTypes 1
 iFAbs i n  e   = Info i (FAbs n e)
 iFApp e1 e2    = case info e1 of 
                    FTyArr _ i -> Info i (FApp e1 e2) 
+--                    FTyGraph _ -> e1 -- not essential solution 
                    _  -> error $ "Error: " ++ show e1 ++ "\n" ++ show e2
 iFCons e1 e2   = Info (graphTypes 1) $ FCons e1 e2 
 iFVar i n      = Info i (FVar n)
@@ -201,6 +202,8 @@ iFEmp          = Info (graphTypes 1) $ FEmp
 iFPrj n i      = Info (graphTypes n --> graphTypes 1) $ FPrj n i 
 iFUni e1 e2    = Info (graphTypes 1) $ FUni e1 e2 
 iFIf e1 e2 e3  = Info (info e2) $ FIf e1 e2 e3 
+
+
 
 convert :: IExp (a,Ty) -> IFExp (FTy) 
 convert ie = evalState (go ie) 0 
@@ -214,11 +217,19 @@ convert ie = evalState (go ie) 0
                    ; e2' <- go e2 
                    ; y   <- newVar 
                    ; let FTyArr sT dT = convertT t 
-                   ; return $ iFAbs (convertT t) y $ 
-                          iFCons e1' (iFApp e2' (iFVar sT y)) }
+                   ; case sT of 
+                       FTyGraph 0 -> 
+                           return $ iFCons e1' e2' 
+                       _ -> 
+                           return $ iFAbs (convertT t) y $ 
+                                  iFCons e1' (iFApp e2' (iFVar sT y)) }
             EEmp -> 
-                do { y <- newVar 
-                   ; return $ iFAbs (convertT t) y iFEmp }
+                case convertT t of 
+                  FTyArr (FTyGraph 0) _ ->
+                      return $ iFEmp 
+                  -- _ -> -- can't be taken 
+                  --     do { y <- newVar 
+                  --        ; return $ iFAbs (convertT t) y iFEmp }
             EUni e1 e2 -> 
                 do { e1' <- go e1 
                    ; e2' <- go e2 
@@ -231,8 +242,14 @@ convert ie = evalState (go ie) 0
                    ; let sT  = graphTypes (S.size ys) 
                    ; w1 <- newVar -- of type dT
                    ; w2 <- newVar -- of type dT 
-                   ; let e1''= iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
-                   ; let e2''= iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let e1''= if S.size ys1 == 0 then 
+                                   e1' 
+                               else 
+                                   iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
+                   ; let e2''= if S.size ys2 == 0 then 
+                                   e2'
+                               else 
+                                   iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
                    ; let arr = iFAbs (dT --> dT --> dT) w1 $
                                  iFAbs (dT --> dT) w2 $ 
                                    iFTup [iFUni (iFApp (iFPrj (S.size xs) i)
@@ -240,27 +257,18 @@ convert ie = evalState (go ie) 0
                                                 (iFApp (iFPrj (S.size xs) i)
                                                        (iFVar dT w2))
                                                     | i <- [1..S.size xs] ]
-                   -- ; let arr = Info (x, w1T --> w2T --> dT) $ FAbs w1 
-                   --               (Info (x, w2T --> dT) $ (FAbs w2 
-                   --                 (Info (x,dT) $ (FTup  
-                   --               [Info (x, FTyGraph) $ FUni 
-                   --                   (Info (x,FTyGraph) $ FApp 
-                   --                         (Info (x,w1T --> FTyGraph) $ FPrj i)
-                   --                         (Info (x,w1T) $ FVar w1))
-                   --                   (Info (x,FTyGraph) $ FApp 
-                   --                         (Info (x,w2T --> FTyGraph) $ FPrj i)
-                   --                         (Info (x,w2T) $ FVar w2)) 
-                   --                       | i <- [1..S.size xs]]))))
-                   ; return $ iFAbs (sT --> dT) y $ 
+                   ; if S.size ys == 0 then 
+                         return $ iFApp (iFApp arr e1'') e2'' 
+                     else 
+                         return $ iFAbs (sT --> dT) y $ 
                                  iFApp (iFApp arr e1'') e2'' }
-                   -- ; return $ Info (x, convertT t) $ FAbs y 
-                   --              (Info (x,dT) $ FApp 
-                   --                  (Info (x,w2T --> dT) $ FApp arr 
-                   --                        (Info (x,w2T) $ FApp e1'' (Info (x,sT) (FVar y))))
-                   --                        (Info (x,w1T) $ FApp e2'' (Info (x,sT) (FVar y))))}
             ENull ->
-                do { y <- newVar 
-                   ; return $ iFAbs (convertT t) y $ iFTup [] }
+                case convertT t of 
+                  FTyArr (FTyGraph 0) _ -> 
+                      return $ iFTup []
+                  -- _ -> -- can't be taken 
+                  --     do { y <- newVar 
+                  --        ; return $ iFAbs (convertT t) y $ iFTup [] }
             EDUni e1 e2 -> 
                 do { e1' <- go e1 
                    ; e2' <- go e2 
@@ -274,13 +282,22 @@ convert ie = evalState (go ie) 0
                    ; w2 <- newVar 
                    ; let w1T = graphTypes (S.size xs1) 
                    ; let w2T = graphTypes (S.size xs2) 
-                   ; let e1'' = iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
-                   ; let e2'' = iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let e1'' = if S.size ys1 == 0 then 
+                                    e1' 
+                                else 
+                                    iFApp e1' (selectP (S.toList ys) (S.toList ys1) (iFVar sT y))
+                   ; let e2'' = if S.size ys2 == 0 then 
+                                    e2' 
+                                else
+                                    iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
                    ; let arr  = iFAbs (w1T --> w2T --> dT) w1 $
                                   iFAbs (w2T --> dT) w2 $ 
                                       arrangeP (S.toList xs1) (S.toList xs2) (S.toList xs) 
                                                (iFVar w1T w1) (iFVar w2T w2)
-                   ; return $ iFAbs (convertT t) y $ 
+                   ; if S.size ys == 0 then 
+                         return $ iFApp (iFApp arr e1'') e2'' 
+                     else 
+                         return $ iFAbs (convertT t) y $ 
                                 iFApp (iFApp arr e1'') e2''}
             EIMark m e -> go e 
             EOMark m   ->
@@ -289,8 +306,8 @@ convert ie = evalState (go ie) 0
             EAt e1 e2 ->
                 do { e1' <- go e1
                    ; e2' <- go e2 
-                   ; let TyGraph _ ys1 = tyinfo e1 
-                   ; let TyGraph xs2 _ = tyinfo e2 
+                   ; let TyGraph _ ys1  = tyinfo e1 
+                   ; let TyGraph xs2 ys = tyinfo e2 
                    ; y <- newVar 
                    ; w <- newVar 
                    ; let dT2 = graphTypes (S.size xs2) 
@@ -298,24 +315,41 @@ convert ie = evalState (go ie) 0
                    ; let FTyArr sT dT = convertT t 
                    ; let e1'' = iFAbs (dT2 --> sT1) w $ 
                                    iFApp e1' (selectP (S.toList xs2) (S.toList ys1) (iFVar dT2 w))
-                   ; return $ iFAbs (convertT t) y 
-                                 $ (iFApp e1'' (iFApp e2' (iFVar sT y)))}
+                   ; if S.size ys1 == 0 then 
+                         return $ e1'
+                     else if S.size ys == 0 then 
+                              return $ iFApp e1'' e2'
+                          else 
+                              return $ iFAbs (convertT t) y 
+                                         $ (iFApp e1'' (iFApp e2' (iFVar sT y)))}
             ECycle e1-> 
                do { e1' <- go e1
                   ; let TyGraph xs1 ys1 = tyinfo e1 
-                  ; let TyGraph _   ys  = t -- ys1 = xs1 U ys
+                  ; let TyGraph xs   ys  = t -- ys1 = xs1 U ys
                   ; let FTyArr sT dT = convertT t 
                   ; y <- newVar 
                   ; w <- newVar -- dT
                   ; let sT1 = graphTypes (S.size ys1) 
                   ; let dT1 = dT 
                   ; let f = iFApp e1' (arrangeP (S.toList xs1) (S.toList ys) (S.toList ys1) (iFVar dT w) (iFVar sT y))
-                  ; return $ iFAbs (sT --> dT) y $ 
-                               (Info dT $ FFix (S.size xs1) (iFAbs (dT --> dT) w f)) }
+                  ; if S.size xs == 0 then 
+                        if S.size ys == 0 then 
+                            return $ iFTup []
+                        else
+                            return $ iFAbs (sT --> dT) y $ iFTup []
+                    else if S.size ys == 0 then 
+                             return (Info dT $ FFix (S.size xs1) (iFAbs (dT --> dT) w f))
+                         else
+                             return $ iFAbs (sT --> dT) y $ 
+                                        (Info dT $ FFix (S.size xs1) (iFAbs (dT --> dT) w f)) }
             EDoc s -> 
-                do { y <- newVar 
-                   ; return $ iFAbs (convertT t) y $ 
-                           Info (graphTypes 1) (FDoc s) }
+                case convertT t of 
+                  FTyArr (FTyGraph 0) _ -> 
+                      return $ Info gT1 (FDoc s)
+                  -- _ -> -- can't be taken 
+                  --     do { y <- newVar 
+                  --        ; return $ iFAbs (convertT t) y $ 
+                  --                 Info (graphTypes 1) (FDoc s) }
             EIf e1 e2 e3 -> 
                 do { e1' <- go e1 
                    ; e2' <- go e2
@@ -325,9 +359,18 @@ convert ie = evalState (go ie) 0
                    ; let TyGraph _ ys3 = tyinfo e3
                    ; let sT = graphTypes (S.size ys) 
                    ; y <- newVar 
-                   ; let e2'' = iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
-                   ; let e3'' = iFApp e3' (selectP (S.toList ys) (S.toList ys3) (iFVar sT y)) 
-                   ; return $ iFAbs (convertT t) y $ 
+                   ; let e2'' = if S.size ys2 == 0 then 
+                                    e2' 
+                                else 
+                                    iFApp e2' (selectP (S.toList ys) (S.toList ys2) (iFVar sT y))
+                   ; let e3'' = if S.size ys3 == 0 then 
+                                    e3'
+                                else 
+                                    iFApp e3' (selectP (S.toList ys) (S.toList ys3) (iFVar sT y)) 
+                   ; if S.size ys == 0 then 
+                         return $ iFIf e1' e2'' e3'' 
+                     else 
+                         return $ iFAbs (convertT t) y $ 
                                 (iFIf e1' e2'' e3'') }
             ERec (l,g,e1) e2 -> 
                 do { let TyGraph xs1 ys1 = tyinfo e1 
@@ -339,15 +382,25 @@ convert ie = evalState (go ie) 0
                    ; w   <- newVar 
                    ; let zT = graphTypes (S.size xs1) 
                    ; let dT = graphTypes (S.size xs1 * S.size xs2) 
-                   ; let e1'' = iFAbs (zT --> zT) w $ 
-                                  iFApp e1' (selectP (S.toList xs1) (S.toList ys1) (iFVar zT w))
+                   ; let e1'' = if S.size ys1 == 0 then 
+                                    iFAbs (zT --> zT) w $ e1' 
+                                        
+                                else
+                                    iFAbs (zT --> zT) w $ 
+                                          iFApp e1' (selectP (S.toList xs1) (S.toList ys1) (iFVar zT w))
+                   -- ; let f    = iFAbs (FTyOther False --> gT1 --> zT --> zT) l $ 
+                   --                (iFAbs (gT1 --> zT --> zT) gx $ 
+                   --                    (iFApp (iFAbs ((gT0 --> gT1) --> zT --> zT) g $ e1'') 
+                   --                           (iFAbs (gT0 --> gT1) tmp $ (iFVar (graphTypes 1) gx ))))
                    ; let f    = iFAbs (FTyOther False --> gT1 --> zT --> zT) l $ 
-                                  (iFAbs (gT1 --> zT --> zT) gx $ 
-                                      (iFApp (iFAbs ((gT0 --> gT1) --> zT --> zT) g $ e1'') 
-                                             (iFAbs (gT0 --> gT1) tmp $ (iFVar (graphTypes 1) gx ))))
+                                  (iFAbs (gT1 --> zT --> zT) g $  e1'')
                    ; let para   = Info (gT1 --> zT) $ FPara (S.size xs1) f 
                    ; y <- newVar 
-                   ; return $ iFAbs (convertT t) y $
+                   ; case convertT t of 
+                       FTyArr (FTyGraph 0) _ ->
+                           return $ iFApp para e2' 
+                       _ -> trace ("Oh!") $ 
+                           return $ iFAbs (convertT t) y $
                                  iFApp para (iFApp e2' (iFVar gT1 y)) }
             ELet n e1 e2 ->
                 do { e1' <- go e1
@@ -360,7 +413,11 @@ convert ie = evalState (go ie) 0
                    ; e2' <- go e2 
                    ; return $ Info (convertT t) $ FEq e1' e2' }
             EVar x ->
-                return $ Info (convertT t) $ FVar x 
+                case convertT t of
+                  FTyArr (FTyGraph 0) dT -> 
+                      return $ Info dT $ FVar x 
+                  _ -> 
+                      return $ Info (convertT t) $ FVar x 
             ELabel l -> 
                 return $ Info (convertT t) $ FLabel l 
             EBool  b -> 
@@ -386,13 +443,17 @@ convert ie = evalState (go ie) 0
                               ; let ff = Info (FTyOther False) $ FBool False 
                               ; let myand x y = iFIf x (iFIf y tt ff) ff
                               ; let arg = iFTup [ iFEmp | _ <- S.toList ys1 ]
+                              ; let e1''= if S.size ys1 == 0 then 
+                                              e1'
+                                          else
+                                              iFApp e1' arg 
                               ; let res = case lxs1 of 
                                             [m] -> Info (FTyOther True) $ FIsEmpty $ 
-                                                      iFApp e1' arg 
+                                                     e1''
                                             _   -> foldr myand tt $
                                                    [ Info (FTyOther True) $ FIsEmpty $
                                                           iFApp (iFPrj (length lxs1) i)
-                                                                    (iFApp e1' arg)
+                                                                    e1''
                                                                         | i <- [1..length lxs1]]
                               ; return res }}
                                         
@@ -542,22 +603,16 @@ simplify (Info ty e) =
              FPrj n i -> FPrj n i 
              FAbsT ns e -> FAbsT ns (simplify e)     
              FAbs n e -> 
-                 case simplify e of 
-                   Info _ (FApp e' (Info _ (FVar y))) 
-                       | n == y && not (doesOccurFree y e) ->
-                           body $ simplify e' 
-                   e' -> 
-                       -- if doesOccurUnderPrj n e' && True then 
-                       --     let FTyArr sT dT = ty 
-                       --     in case sT of 
-                       --          FTyGraph len | len > 1 -> 
-                       --             let ns = [ Name $ show n ++ "_" ++ show i
-                       --                            | i <- [1..len]]
-                       --             in FAbsT ns $ replacePrj n [ Info gT1 (FVar m) | m <- ns ] e' 
-                       --          _ -> 
-                       --              FAbs n e' 
-                       -- else 
-                           FAbs n e'
+                 case ty of
+                   -- FTyArr (FTyGraph 0) _ ->
+                   --     body (simplify (replace n (Info gT0 (FTup [])) e))
+                   _ -> 
+                       case simplify e of 
+                         Info _ (FApp e' (Info _ (FVar y))) 
+                             | n == y && not (doesOccurFree y e) ->
+                                 body $ simplify e' 
+                         e' -> 
+                             FAbs n e'
              FVar x   -> FVar x 
              FFix i f -> FFix i (simplify f)
              FPara i f -> FPara i (simplify f)
@@ -610,6 +665,8 @@ simplify (Info ty e) =
                                 body $ foldr (\(n,e) r -> replace n e r) e11 $ zip ns es
                             e2'->
                                 FApp e1' e2' 
+                   -- e1'@(Info (FTyArr (FTyGraph 0) _) (FVar _)) ->
+                   --     body $ simplify e1'
                    Info _ (FPrj 1 _) -> 
                        body $ simplify e2
                    e1' -> 
