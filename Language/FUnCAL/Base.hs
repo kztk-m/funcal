@@ -27,6 +27,8 @@ import System.IO.Unsafe
 import Language.FUnCAL.Graph 
 import Debug.Trace 
 
+import Data.List (transpose) 
+
 -- | Oh, IO ...
 newtype Memo a = Memo (IO a)
 
@@ -53,6 +55,7 @@ trans (Memo x) =
     unsafePerformIO $ do y <- x 
                          return $ (y >>= (return . Memo . return))
 
+-- | This is prepared for bidirectionalization. 
 newtype MemoT m a = MemoT (m (Memo a)) 
 
 runMemoT :: Functor m => MemoT m a -> m a 
@@ -108,10 +111,13 @@ instance (Monad m, Functor m) => Memoizable (MemoT m) where
 
 type Loc a = IORef a 
     
-data G m a = GUnion {-# UNPACK #-} !Int !(Loc (LazyG m a)) !(Loc (LazyG m a))
+data G m a = GUnion {-# UNPACK #-} !Int   !(Loc (LazyG m a)) !(Loc (LazyG m a))
            | GCons  {-# UNPACK #-} !Int a !(Loc (LazyG m a))
            | GEmp   
-           | GRef   {-# UNPACK #-} !Int !(Loc (LazyG m a))
+           | GRef   {-# UNPACK #-} !Int   !(Loc (LazyG m a))
+           | GUnions {-# UNPACK #-} !Int  [(Loc (LazyG m a))] 
+             -- ^ Strict union; this would be useful when the the number 
+             --   of graphs for union is fixed in a transformation.
 
 type LazyG m a = m (G m a)
 
@@ -143,8 +149,15 @@ unionG g1 g2 = do { r1 <- newRef g1
 {-# SPECIALIZE unionsG :: [ LazyG Memo a ] -> LazyG Memo a #-}
 unionsG :: Memoizable m => [ LazyG m a ] -> LazyG m a 
 unionsG []  = empG 
-unionsG [x] = x
-unionsG (x:xs) = unionG x (unionsG xs)
+unionsG [x] = x 
+unionsG xs  = do { rs <- mapM newRef xs
+                 ; u  <- newUniq 
+                 ; return $ GUnions u rs }
+
+-- unionsG :: Memoizable m => [ LazyG m a ] -> LazyG m a 
+-- unionsG []  = empG 
+-- unionsG [x] = x
+-- unionsG (x:xs) = unionG x (unionsG xs)
 
 -- {-# SPECIALIZE initValue :: Memo (G Memo a) #-}
 {-# INLINE initValue #-}
@@ -246,6 +259,10 @@ gparaG !n f arg =
                   do { r1 <- goRef g1 memo 
                      ; r2 <- goRef g2 memo 
                      ; return $ zipWith unionG r1 r2 }
+            GUnions u rs ->
+                memoize u memo $ 
+                  do { gss <- mapM (\r -> goRef r memo) rs 
+                     ; return $ map unionsG $ transpose gss }
             GRef u r -> goRef r memo 
                    -- do { v <- resolve u r 
                    --    ; go v memo }
@@ -304,6 +321,10 @@ isEmptyG m = do { memo <- newRef IS.empty
                         do { b1 <- goRef g1 memo  
                            ; b2 <- goRef g2 memo 
                            ; return $ b1 && b2 }
+                    GUnions u rs -> 
+                        memoize u memo $ 
+                        do { bs <- mapM (\r -> goRef r memo) rs 
+                           ; return $ and bs }
                     GRef u r -> goRef r memo 
                                 -- do {  v' <- resolve u r 
                                 --    ; go v' memo }
@@ -351,6 +372,18 @@ toGraph m = do { memo      <- newRef IM.empty
                    ; (vs1,es1,r1,_) <- goRef n1 g1 counter memo avs aes 
                    ; (vs2,es2,r2,_) <- goRef n2 g2 counter memo vs1 es1 
                    ; return $ (n:vs2, (n,Eps,r1):(n,Eps,r2):es2,n, True)}
+            GUnions u rs ->
+                let h [] vs es rs   = return (vs,es,0:rs) 
+                    h [(n,g)] vs es rs = 
+                        do { (vs1,es1,r1,_) <- goRef n g counter memo vs es 
+                           ; return (vs1,es1,r1:rs) }
+                    h ((n,g):ngs) vs es rs =
+                        do { (vs1,es1,r1,_) <- goRef n g counter memo vs es 
+                           ; h ngs vs1 es1 (r1:rs) }
+                in memoize u memo avs aes n $ 
+                   do { ns <- mapM (\_ -> newNode counter) rs 
+                      ; (vs,es,roots) <- h (zip ns rs) avs aes [] 
+                      ; return $ (n:vs, [ (n,Eps,r) | r <- roots ] ++ es, n, True )}
             GRef u r -> goRef n r counter memo avs aes 
 
 

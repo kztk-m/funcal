@@ -22,9 +22,6 @@ infixr 5 >:
 (>:) :: Memoizable m => a -> m (G m a) -> m (G m a)
 (>:) = consG 
 
--- {-# INLINE paraG #-}
--- paraG :: Memoizable m => (a -> G a -> G a -> m (G a)) -> G a -> m (G a) 
--- paraG f g = fmap head $ gparaG 1 (\a x [r] -> sequence [f a x r]) g
 
 gforG :: Memoizable m => Int -> (a -> m (G m a) -> m [m (G m a)])
                          -> m (G m a) -> m [m (G m a)]
