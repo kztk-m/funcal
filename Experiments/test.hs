@@ -190,7 +190,7 @@ mytest = do { seqTest 30000 5
             ; pim2psmTest 10 
             }
 
-main = latTest 200 5 
+main = mytest 
 --           putStrLn "seq 10000"
 --           let v = aseq 10000
 --           speedTest v 

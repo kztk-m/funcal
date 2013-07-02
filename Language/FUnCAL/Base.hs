@@ -111,13 +111,15 @@ instance (Monad m, Functor m) => Memoizable (MemoT m) where
 
 type Loc a = IORef a 
     
-data G m a = GUnion {-# UNPACK #-} !Int   !(Loc (LazyG m a)) !(Loc (LazyG m a))
-           | GCons  {-# UNPACK #-} !Int a !(Loc (LazyG m a))
-           | GEmp   
-           | GRef   {-# UNPACK #-} !Int   !(Loc (LazyG m a))
-           | GUnions {-# UNPACK #-} !Int  [(Loc (LazyG m a))] 
+data G m a 
+    = GEmp   
+    | GCons   {-# UNPACK #-}  !Int a !(Loc (LazyG m a))
+    | GUnion  {-# UNPACK #-}  !Int   !(Loc (LazyG m a)) !(Loc (LazyG m a))
+    | GRef    {-# UNPACK #-}  !Int   !(Loc (LazyG m a))
+    | GUnions {-# UNPACK #-}  !Int   ![(Loc (LazyG m a))] 
              -- ^ Strict union; this would be useful when the the number 
              --   of graphs for union is fixed in a transformation.
+             --   Invariant: the length of the list is >= 3.
 
 type LazyG m a = m (G m a)
 
@@ -150,6 +152,7 @@ unionG g1 g2 = do { r1 <- newRef g1
 unionsG :: Memoizable m => [ LazyG m a ] -> LazyG m a 
 unionsG []  = empG 
 unionsG [x] = x 
+unionsG [x,y] = unionG x y 
 unionsG xs  = do { rs <- mapM newRef xs
                  ; u  <- newUniq 
                  ; return $ GUnions u rs }
