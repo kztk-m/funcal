@@ -52,6 +52,7 @@ instance Show a => Show (Graph a) where
 instance NFData a => NFData (Graph a) where 
   rnf (Graph vs es r) = rnf vs `seq` rnf es `seq` rnf r 
 
+-- | Generates a graph in UnCAL format 
 uncalString :: Graph String -> String 
 uncalString (Graph vs es r) =
   -- to avoid bug in UnCAL we unfold a root once.
@@ -68,6 +69,7 @@ uncalString (Graph vs es r) =
         f (Eps, x)  = n x 
         f (Lab l,x) = text l <+> colon <+> n x 
     
+-- | Generates a graph in "dot" format 
 dotString :: Graph String -> String 
 dotString (Graph vs es r) = 
     render $ text "digraph \"g\" {" $$  
@@ -86,6 +88,7 @@ dotString (Graph vs es r) =
                    text (show $ show u)  <+>
                       brackets (text" label = " <> text (show l) <> text" ") | (v,Lab l,u) <- es ]
  
+-- | Applies `elminateEps` and `reduce` in this order. 
 simplify :: Graph a -> Graph a            
 simplify = reduce . eliminateEps 
 

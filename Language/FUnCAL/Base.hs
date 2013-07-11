@@ -29,8 +29,9 @@ import Debug.Trace
 
 import Data.List (transpose) 
 
--- | Oh, IO ...
-newtype Memo a = Memo (IO a)
+-- | A monad for memoization 
+newtype Memo a = Memo (IO a) --  Oh, IO ...
+
 
 instance Functor Memo where
     fmap f (Memo a) = Memo (fmap f a)
@@ -43,6 +44,7 @@ instance Monad Memo where
         where
           unMemo (Memo y) = y 
 
+-- | Execution of a memoized computation by `Memo`
 runMemo :: Memo a -> a 
 runMemo (Memo r) = unsafePerformIO r
 
@@ -56,8 +58,10 @@ trans (Memo x) =
                          return $ (y >>= (return . Memo . return))
 
 -- | This is prepared for bidirectionalization. 
+--   See <https://bitbucket.org/kztk/cheap-b18n>
 newtype MemoT m a = MemoT (m (Memo a)) 
 
+-- | `MemoT` version of `runMemo`
 runMemoT :: Functor m => MemoT m a -> m a 
 runMemoT (MemoT r) = fmap runMemo r 
 
@@ -78,6 +82,7 @@ instance Monad m => Monad (MemoT m) where
         where unMemoT (MemoT x) = x 
               fp f x = x >>= (return . f) 
 
+-- | A type class for memoized computation 
 class (Monad m, Functor m) => Memoizable m where 
     newRef   :: a -> m (IORef a)
     writeRef :: IORef a -> a -> m ()
@@ -111,6 +116,7 @@ instance (Monad m, Functor m) => Memoizable (MemoT m) where
 
 type Loc a = IORef a 
     
+-- | Internal representation of graphs. 
 data G m a 
     = GEmp   
     | GCons   {-# UNPACK #-}  !Int a !(Loc (LazyG m a))
@@ -141,6 +147,7 @@ consG a x = do { r <- newRef x
                ; u <- newUniq 
                ; return $ GCons u a r }
 
+-- | Edge-set union 
 {-# SPECIALIZE unionG :: LazyG Memo a -> LazyG Memo a -> LazyG Memo a #-}
 unionG :: Memoizable m => LazyG m a -> LazyG m a -> LazyG m a 
 unionG g1 g2 = do { r1 <- newRef g1 
@@ -148,6 +155,7 @@ unionG g1 g2 = do { r1 <- newRef g1
                   ; u <- newUniq 
                   ; return $  GUnion u r1 r2 }
 
+-- | List-version of `unionG`
 {-# SPECIALIZE unionsG :: [ LazyG Memo a ] -> LazyG Memo a #-}
 unionsG :: Memoizable m => [ LazyG m a ] -> LazyG m a 
 unionsG []  = empG 
@@ -174,6 +182,7 @@ initValue = do { r <- newRef empG
 assignValue :: Memoizable m => G m a -> LazyG m a -> m ()
 assignValue (GRef _ r) g = writeRef r g
 
+-- | Mutual recursive definition of graphs to construct cyclic graphs
 {-# SPECIALIZE gfixG :: Int -> (Memo [LazyG Memo a] -> Memo [LazyG Memo a])
                         -> Memo [LazyG Memo a] #-}      
 gfixG :: Memoizable m => Int -> (m [LazyG m a] -> m [LazyG m a])
@@ -183,6 +192,7 @@ gfixG !n f = do { xs <- mapM (\_ -> initValue) [1..n]
                 ; sequence_ $ zipWith assignValue xs rs 
                 ; return $ map return xs }
 
+-- | A specialized version of `gfixG`
 {-# SPECIALIZE fixG :: (LazyG Memo a -> LazyG Memo a)
                        -> LazyG Memo a #-}
 fixG :: Memoizable m => (LazyG m a -> LazyG m a) -> LazyG m a
@@ -231,6 +241,7 @@ readRefUpdate ref = go ref S.empty
 --        ; writeRef ref (return v') 
 --        ; return v' }
 
+-- | Paramorphism-like computation on graphs 
 {-# SPECIALIZE 
        gparaG :: Int -> (a -> LazyG Memo a -> Memo [LazyG Memo a] -> Memo [LazyG Memo a])
                          -> LazyG Memo a -> Memo [LazyG Memo a] #-}
@@ -270,6 +281,7 @@ gparaG !n f arg =
                    -- do { v <- resolve u r 
                    --    ; go v memo }
 
+-- | A specialized version of `gparaG1 
 paraG :: Memoizable m => 
          (a -> LazyG m a -> LazyG m a -> LazyG m a)
              -> LazyG m a -> LazyG m a
@@ -302,6 +314,7 @@ paraG f arg = head =<< gparaG 1 (\l g r -> return [f l g (r >>= head)]) arg
 --                    --    ; go v memo }
 
 
+-- | Checks if a graph has at least one edge or not. 
 {-# SPECIALIZE isEmptyG :: LazyG Memo a -> Memo Bool #-}
 isEmptyG :: Memoizable m => LazyG m a -> m Bool 
 isEmptyG m = do { memo <- newRef IS.empty 
@@ -332,11 +345,13 @@ isEmptyG m = do { memo <- newRef IS.empty
                                 -- do {  v' <- resolve u r 
                                 --    ; go v' memo }
 
+-- | A version of `toGraph` to obtain epsilon-free graphs 
 {-# SPECIALIZE toGraph' :: LazyG Memo a -> Memo (Graph a) #-}                    
 toGraph' :: Memoizable m => LazyG m a -> m (Graph a)
 toGraph' m = do { g <- toGraph m
                 ; return $ reduce $ eliminateEps $ g }
 
+-- | Converts internal repretation `G` to `Graph`. 
 {-# SPECIALIZE toGraph :: LazyG Memo a -> Memo (Graph a) #-}
 toGraph :: Memoizable m => LazyG m a -> m (Graph a) 
 toGraph m = do { memo      <- newRef IM.empty 
@@ -389,7 +404,7 @@ toGraph m = do { memo      <- newRef IM.empty
                       ; return $ (n:vs, [ (n,Eps,r) | r <- roots ] ++ es, n, True )}
             GRef u r -> goRef n r counter memo avs aes 
 
-
+-- | Inverse of `toGraph` (up to bisimilarity)
 {-# SPECIALIZE fromGraph :: Graph a -> LazyG Memo a #-}
 fromGraph :: Memoizable m => Graph a -> LazyG m a 
 fromGraph graph' = 
