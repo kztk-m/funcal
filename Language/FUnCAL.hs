@@ -14,30 +14,30 @@ import Language.FUnCAL.Graph
 
 
 {-# INLINE end #-}
-end :: Memoizable m => m (G m a) 
+end :: Memoizable m => LazyG m a 
 end = empG 
 
 infixr 5 >: 
 {-# INLINE (>:) #-}
-(>:) :: Memoizable m => a -> m (G m a) -> m (G m a)
+(>:) :: Memoizable m => a -> LazyG m a -> LazyG m a
 (>:) = consG 
 
 
-gforG :: Memoizable m => Int -> (a -> m (G m a) -> m [m (G m a)])
-                         -> m (G m a) -> m [m (G m a)]
+gforG :: Memoizable m => Int -> (a -> LazyG m a -> m [LazyG m a])
+                         -> LazyG m a -> m [LazyG m a]
 gforG !n f = gparaG n (\a x _ -> f a x)
 
 
-forG :: Memoizable m => (a -> m (G m a) -> m (G m a))
-                         -> m (G m a) -> m (G m a)
+forG :: Memoizable m => (a -> LazyG m a -> LazyG m a)
+                         -> LazyG m a -> LazyG m a
 forG f g = head =<< gparaG 1 (\a x _ -> return [f a x]) g
 
-gfoldG :: Memoizable m => Int -> (a -> m [m (G m a)] -> m [m (G m a)])
-                          -> m (G m a) -> m [m (G m a)]
+gfoldG :: Memoizable m => Int -> (a -> m [LazyG m a] -> m [LazyG m a])
+                          -> LazyG m a -> m [LazyG m a]
 gfoldG !n f = gparaG n (\a _ r -> f a r)
 
-foldG :: Memoizable m => (a -> m (G m a) -> m (G m a))
-                         -> m (G m a) -> m (G m a) 
+foldG :: Memoizable m => (a -> LazyG m a -> LazyG m a)
+                         -> LazyG m a -> LazyG m a 
 foldG f g = head =<< gparaG 1 (\a _ r -> return [f a (r >>= head)]) g
 
 {-# SPECIALIZE ifM :: Memo Bool -> Memo a -> Memo a -> Memo a #-}
