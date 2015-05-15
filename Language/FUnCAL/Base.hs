@@ -6,7 +6,7 @@ module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT
                             , G, Memoizable, LazyG 
                             , empG, consG, unionG, unionsG
                             , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
-                            , toGraph, toGraph', fromGraph
+                            , toGraph, toGraph', asTerm, TermRepl, Repl, fromGraph
                             , isEmptyG ) where 
 
 import Data.IORef 
@@ -404,6 +404,89 @@ toGraph m = do { memo      <- newRef IM.empty
                       ; return $ (n:vs, [ (n,Eps,r) | r <- roots ] ++ es, n, True )}
             GRef u r -> goRef n r counter memo avs aes 
 
+data TermRepl a = TEmp
+                | TCons a LInt
+                | TUnion LInt LInt
+                | TUnions [LInt]
+
+
+type HeapRepl a = [(LInt, TermRepl a)]                  
+                  
+newtype LInt = LInt Int 
+
+instance Show LInt where
+  show (LInt 0) = "NULL"
+  show (LInt x) = "l" ++ show x 
+
+data Repl a = Repl LInt (HeapRepl a)
+
+instance Show a => Show (Repl a) where
+  show (Repl i hs) =
+    "Root:\n"++
+    "  " ++ show i ++ "\n" ++ 
+    "Heap:\n"++
+    concat [ "  " ++ show i ++ ": \t" ++ show t ++ "\n" |  (i,t) <- hs ]
+
+instance Show a => Show (TermRepl a) where
+  show (TEmp)  = "*"
+  show (TCons a x)  = show a ++ " : " ++ show x
+  show (TUnion x y) = show x ++ " U " ++ show y
+  show (TUnions xs) = "U " ++ show xs 
+
+asTerm ::  Memoizable m => LazyG m a -> m (Repl a) 
+asTerm m = do
+  { memo      <- newRef IM.empty 
+  ; counter   <- newRef 1
+  ; n         <- newNode counter 
+  ; v <- m 
+  ; (vs,es,r,_) <- go n v counter memo [LInt 0] []
+  ; return $ Repl r es }
+  where
+      newNode counter =
+          do { i <- readRef counter 
+             ; writeRef counter (i+1) 
+             ; return $ LInt i }
+      goRef n r counter memo avs aes = do { v <- readRefUpdate r
+                                          ; go n v counter memo avs aes }
+      memoize u memo avs aes n g =
+          do { tb <- readRef memo 
+             ; case IM.lookup u tb of 
+                 Just n  -> return (avs, aes, n, False) 
+                 Nothing -> -- trace (show tb) $ 
+                     do { writeRef memo (IM.insert u n tb)
+                        ; (vs,es,r,b) <- g 
+                        ; return $ if b then (vs,es,r,b) else (n:vs,es,r,True)}}
+      go n v counter memo avs aes = 
+          case v of 
+            GEmp      -> return (avs, aes, LInt 0, False) 
+            GCons u a g -> 
+                memoize u memo avs aes n $ 
+                do { n' <- newNode counter 
+                   ; (vs,es,r,_) <- goRef n' g counter memo avs aes 
+                   ; return $ (n:vs, (n, TCons a r):es, n, True) }
+            GUnion u g1 g2 -> 
+                memoize u memo avs aes n $ 
+                do { n1 <- newNode counter 
+                   ; n2 <- newNode counter 
+                   ; (vs1,es1,r1,_) <- goRef n1 g1 counter memo avs aes 
+                   ; (vs2,es2,r2,_) <- goRef n2 g2 counter memo vs1 es1 
+                   ; return $ (n:vs2, (n, TUnion r1 r2):es2,n, True)}
+            GUnions u rs ->
+                let h [] vs es rs   = return (vs,es,LInt 0:rs) 
+                    h [(n,g)] vs es rs = 
+                        do { (vs1,es1,r1,_) <- goRef n g counter memo vs es 
+                           ; return (vs1,es1,r1:rs) }
+                    h ((n,g):ngs) vs es rs =
+                        do { (vs1,es1,r1,_) <- goRef n g counter memo vs es 
+                           ; h ngs vs1 es1 (r1:rs) }
+                in memoize u memo avs aes n $ 
+                   do { ns <- mapM (\_ -> newNode counter) rs 
+                      ; (vs,es,roots) <- h (zip ns rs) avs aes [] 
+                      ; return $ (n:vs, (n, TUnions roots):es, n, True )}
+            GRef u r -> goRef n r counter memo avs aes 
+
+
+
 -- | Inverse of `toGraph` (up to bisimilarity)
 {-# SPECIALIZE fromGraph :: Graph a -> LazyG Memo a #-}
 fromGraph :: Memoizable m => Graph a -> LazyG m a 
@@ -441,6 +524,7 @@ fromGraph graph' =
                                                    return $ GCons u1 a r1) evs 
                               ; writeRef ref (return g)
                               ; return ref }}
+
 
 
 {-
