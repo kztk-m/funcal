@@ -18,9 +18,9 @@ gforG :: Memoizable m => Int -> (a -> G m a -> m [G m a])
 gforG !n f = gparaG n (\a x _ -> f a x)
 
 -- | A specialized version of `gforG` 
-forG :: Memoizable m => (a -> G m a -> G m a)
+forG :: Memoizable m => (a -> G m a -> m (G m a))
                          -> G m a -> m (G m a)
-forG f g = head <$> gparaG 1 (\a x _ -> return [f a x]) g
+forG f g = head <$> gparaG 1 (\a x _ -> sequence [f a x]) g
 
 -- | Fold-like traversal 
 gfoldG :: Memoizable m => Int -> (a -> [G m a] -> m [G m a])
@@ -38,7 +38,7 @@ ifM :: Monad m => m Bool -> m a -> m a -> m a
 ifM b t f = b >>= (\x -> if x then t else f) 
 
 -- | Monadic version of `(!!)`
-{-# SPECIALIZE nthM :: Int -> Memo [Memo a] -> Memo a #-}
-nthM :: Monad m => Int -> m [m a] -> m a 
-nthM n x = x >>= (!! n)
+{-# SPECIALIZE nthM :: Int -> Memo [a] -> Memo a #-}
+nthM :: Monad m => Int -> m [a] -> m a 
+nthM n x = fmap (!! n) x 
 
