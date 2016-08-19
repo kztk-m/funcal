@@ -681,6 +681,203 @@ simplify (Info ty e) =
       simpleEnough _ = False 
                           
 
+toMonadicFUnCAL e = evalState (eraseFun $ go [] e) 0 
+  where
+    newName = do i <- get
+                 put (i+1)
+                 return $ IName' i
+    
+    wrapFixBody f = 
+      TEFun $ \x -> (app f (TEReturn x))
+
+    wrapParaBody f = 
+      TEFun $ \x -> TEFun $ \y -> TEFun $ \z -> 
+      app (app (app f (TEReturn x)) (TEReturn y)) (TEReturn z)
+
+
+    app (TEFun f) e = f e
+    app (TEFun' n f) e | isSimpleEnough e = f e 
+    app e1 e2       = TEApp e1 e2
+
+    bind (TEReturn e1)   e2 = app e2 e1
+    bind (TESequence e1) (TEProj n i) = e1 !! i
+    bind e1 e2             = TEBind e1 e2 
+
+    makeMConcat (TEMConcat es) (TEMConcat es') = TEMConcat (es++es')
+    makeMConcat (TEMConcat es) e'              = TEMConcat (es ++ [e'])
+    makeMConcat e              (TEMConcat es') = TEMConcat (e:es')
+    makeMConcat e              e'              = TEMConcat [e,e']
+
+    go env (Info t e) = go_ env t e
+    go_ env t e = case e of
+      FEmp -> TEEnd
+      FCons e1 e2 ->
+        bind (go env e1) $ TEFun $ \x -> 
+        bind (go env e2) (app TECons x)
+      FUni e1 e2  -> 
+        makeMConcat (go env e1) (go env e2)
+      FTup es     -> TESequence $ map (go env) es
+      FPrj n i    -> 
+        TEFun $ \x -> bind x (TEFun $ \y -> TEReturn (app (TEProj n i) y))
+      FApp e1 e2 ->
+        case info e2 of
+          FTyGraph n | n > 0 ->
+            -- sharing 
+            bind (go env e2) (TEFun $ \x -> app (go env e1) (TEReturn x))
+          _ -> 
+            app (go env e1) (go env e2)
+      FAbs n e ->
+        TEFun' n (\x -> go ((n,x):env) e)
+      FAbsT ns e -> 
+        TEFun $ \x -> (bind x (TEAbsT ns (go env e)))
+      FVar  x   ->
+        case lookup x env of
+          Just e' -> e' 
+          Nothing -> TEVar x
+      FFix n e  -> 
+        let e' = wrapFixBody (go env e)
+        in (app (TEFix n) e')
+      FPara n e -> 
+        let e' = wrapParaBody (go env e)
+        in TEFun $ \x -> bind x (app (TEPara n) e')
+      FDoc s -> TEDoc s
+      FIf e1 e2 e3 ->
+        bind (go env e1) $ TEFun $ \x -> 
+        TEIf x (go env e2) (go env e3)
+      FEq e1 e2 ->
+        bind (go env e1) $ TEFun $ \x ->
+        bind (go env e2) $ TEFun $ \y -> 
+        TEReturn (TEBin OpEq x y)
+      FLabel l  -> TEReturn (TELabel l)
+      FBool  b  -> TEReturn (TEBool b)
+      FAnd   e1 e2 ->
+        bind (go env e1) $ TEFun $ \x ->
+        bind (go env e2) $ TEFun $ \y -> 
+        TEReturn (TEBin OpAnd x y)
+      FOr    e1 e2 ->
+        bind (go env e1) $ TEFun $ \x ->
+        bind (go env e2) $ TEFun $ \y -> 
+        TEReturn (TEBin OpOr x y)
+      FNot   e ->
+        bind (go env e) (TEReturn $ TEVar $ Name "not") 
+      FIsEmpty e ->
+        bind (go env e) (TEVar $ Name "isEmptyG")
+
+    eraseFun (TEFun f) = do
+      x <- newName 
+      TEAbs x <$> eraseFun (f (TEVar x))
+    eraseFun (TEFun' n f) =
+      TEAbs n <$> eraseFun (f (TEVar n))
+    eraseFun (TEAbs n e) =
+      TEAbs n <$> eraseFun e
+    eraseFun (TEAbsT ns e) =
+      TEAbsT ns <$> eraseFun e
+    eraseFun (TEApp e1 e2) =
+      TEApp <$> eraseFun e1 <*> eraseFun e2
+    eraseFun (TEReturn e) =
+      TEReturn <$> eraseFun e
+    eraseFun (TEBind e1 e2) =
+      TEBind <$> eraseFun e1 <*> eraseFun e2
+    eraseFun (TEIf e1 e2 e3) =
+      TEIf <$> eraseFun e1 <*> eraseFun e2 <*> eraseFun e3
+    eraseFun (TEMConcat es) =
+      TEMConcat <$> mapM eraseFun es
+    eraseFun (TESequence es) =
+      TESequence <$> mapM eraseFun es
+    eraseFun (TEBin op e1 e2) =
+      TEBin op <$> eraseFun e1 <*> eraseFun e2 
+    eraseFun e = return e 
+
+    isSimpleEnough (TEVar _) = True
+    isSimpleEnough (TEReturn (TEVar _)) = True
+    isSimpleEnough _ = False
+                 
+emitCode :: TargetExp -> Doc
+emitCode e = go 0 e
+  where
+    parensIf b d = if b then parens d else d
+    precApp   = 9
+    precBind  = 1 
+    precBinOp = 4 
+    
+    go v e =
+      case e of
+        TEEnd   -> text "end"
+        TECons  -> text "consG"
+        TEFix i | i == 1    -> text "fixG"
+                | otherwise -> parensIf (v > precApp) $
+                               text "gfixG" <+> text (show i)
+        TEPara i | i == 1    -> text "paraG"
+                 | otherwise -> parensIf (v > precApp) $
+                                text "gparaG" <+> text (show i)
+        TEDoc s -> parensIf (v > precApp) $ 
+          text "docG" <+> text (show s)
+        TELabel l ->
+          case l of
+            LConst s -> parensIf (v > precApp) $ 
+                        text "LConst" <+> text (show s)
+            LString s -> parensIf (v > precApp) $
+                         text "LString" <+> text (show s)
+            LInt n    -> parensIf (v > precApp) $
+                         text "LInt" <+> text (show n)
+            LBool b   -> parensIf (v > precApp)  $
+                         text "LBool" <+> text (show b)
+        TEAbs n (TEApp (TEProj i j) (TEVar m)) | n == m ->
+          go v (TEProj i j)
+        TEAbs n e ->
+          let retrieveAbs (TEAbs n' e') =
+                let (ns', e'') = retrieveAbs e'
+                in (n':ns', e'')
+              retrieveAbs e' = ([], e')
+              (ns, e') = retrieveAbs (TEAbs n e)
+          in parensIf (v > 0) $
+             sep [text "\\" <+> hsep (map (text . show) $ ns) <+> text "->", 
+                  nest 2 $ go 1 e']
+        TEAbsT ns e ->
+          parensIf (v > 0) $
+          sep [ text "\\" <+> brackets (hsep $ punctuate comma $ map (text . show ) ns) <+> text "->",
+                nest 2 $ go 1 e]
+        TEApp (TEProj _ i) e2 ->
+          parensIf (v > precBinOp) $
+          hsep [ go (precBinOp+1) e2, text "!!", text (show i) ]
+        TEApp e1 e2 ->
+          parensIf (v > precApp) $
+          hsep [ go precApp e1, go (precApp + 1) e2 ]
+        TEReturn e  ->
+          parensIf (v > precApp) $
+          hsep [ text "return", go (precApp + 1) e ]
+        TEBind e1 (TEAbs n (TEReturn e2)) ->
+          parensIf (v > precApp) $
+          hsep [text "fmap", sep [ go (precApp+1) (TEAbs n e2), go (precApp+1) e1 ]]
+        TEBind e1 e2 ->
+          parensIf (v > precBind) $
+          hsep [ go precBind e1, text ">>=", go (precBind+1) e2 ]
+        TEIf e1 e2 e3 ->
+          parensIf (v > 0) $
+          sep [ hsep [text "if", go 0 e1, text "then"],
+                nest 2 (go 0 e2),
+                text "else",
+                nest 2 (go 0 e3) ]
+        TEVar n -> text (show n)
+        TEMConcat es -> -- union
+          parensIf (v > precApp) $
+          text "mconcat" <+>
+          brackets (sep $ punctuate comma $ map (go 0) es)
+        TESequence es -> -- tuple
+          parensIf (v > precApp) $
+          text "sequence" <+>
+          brackets (sep $ punctuate comma $ map (go 0) es)
+        TEProj _ i ->
+          parens (text $ "!! " ++ show i)
+        TEBin op e1 e2 ->
+          parensIf (v > precBinOp) $ 
+          hsep [ go (precBinOp+1) e1, text (show op), go (precBinOp+1) e2 ]
+        TEBool b ->
+          text (show b) 
+          
+
+    
+
           
 ppr (Info t e) =
     case e of 

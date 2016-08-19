@@ -13,13 +13,15 @@ type IExp a = Info (Exp a) a
 
 data Name = Name String 
           | MName String
-          | IName Int 
+          | IName Int
+          | IName' Int 
             deriving (Eq,Ord) 
 
 instance Show Name where 
-    show (Name s)  = "x" ++ dropWhile (=='$') s 
-    show (MName s) = "m" ++ dropWhile (=='&') s 
-    show (IName i) = "t" ++ show i 
+    show (Name s)   = "x" ++ dropWhile (=='$') s 
+    show (MName s)  = "m" ++ dropWhile (=='&') s 
+    show (IName i)  = "t" ++ show i 
+    show (IName' i) = "v" ++ show i 
 
 
 data Exp a = EEmp 
@@ -72,6 +74,35 @@ data FExp a = FEmp
             | FNot   (IFExp a) 
               deriving Show 
 
+
+data TargetExp
+  = TEEnd
+  | TECons
+  | TEFix  Int 
+  | TEPara Int 
+  | TEDoc   String
+  | TEFun    (TargetExp -> TargetExp)
+  | TEFun' Name (TargetExp -> TargetExp) 
+  | TELabel Label
+  | TEAbs   Name   TargetExp
+  | TEAbsT  [Name] TargetExp
+  | TEApp     TargetExp TargetExp  -- e1 e2 
+  | TEReturn  TargetExp            -- return e1 
+  | TEBind    TargetExp TargetExp  -- e1 >>= e2
+  | TEIf      TargetExp TargetExp TargetExp
+  | TEVar     Name
+  | TEMConcat  [TargetExp] -- mconcat  [e1,...,en]
+  | TESequence [TargetExp] -- sequence [e1,...,en]
+  | TEProj    Int Int
+  | TEBin     BinOp TargetExp TargetExp
+  | TEBool    Bool 
+
+data BinOp = OpAnd | OpOr | OpEq 
+
+instance Show BinOp where
+  show OpAnd = "&&"
+  show OpOr  = "||"
+  show OpEq  = "=="
 
 
 -- | Location in a source code 
