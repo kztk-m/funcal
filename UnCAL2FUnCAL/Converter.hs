@@ -688,9 +688,9 @@ ppr (Info t e) =
       FCons e1 e2 -> 
           case e2 of 
             Info _ (FCons _ _) -> 
-                pprP e1 <+> text ">:" <+> ppr e2 
+                pprP e1 <+> text "<:>" <+> ppr e2 
             _ -> 
-                pprP e1 <+> text ">:" <+> pprP e2 
+                pprP e1 <+> text "<:>" <+> pprP e2 
       FUni e1 e2  -> 
           let retrieveUnion (Info _ (FUni e1 e2)) = e1:retrieveUnion e2 
               retrieveUnion e                     = [e]
