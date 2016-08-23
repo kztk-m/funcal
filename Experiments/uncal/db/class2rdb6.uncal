@@ -1,0 +1,594 @@
+let $tables =
+  rec(\ ($L,$class).
+    if $L = Class
+    then rec(\ ($L,$fv47).
+           if $L = is_persistent
+           then rec(\ ($L,$fv48).
+                  if $L = Boolean
+                  then rec(\ ($L,$anyv49).
+                         if $L = true
+                         then let $dests = &z150
+                                @ rec(\ ($L146,$dest).
+                                    if $L146 = Association
+                                    then (&z158 := &z157, &z157 := {},
+                                          &z156 := {}, &z155 := &z154,
+                                          &z154 := {}, &z153 := {},
+                                          &z152 := {}, &z151 := {},
+                                          &z150 := {})
+                                    else if $L146 = Class
+                                         then (&z158 := {}, &z157 := {},
+                                               &z156 := &z152
+                                                        U {Class: $dest},
+                                               &z155 := {}, &z154 := {},
+                                               &z153 := &z151
+                                                        U {Class: $dest},
+                                               &z152 := {}, &z151 := {},
+                                               &z150 := {})
+                                         else if $L146 = dest
+                                              then (&z158 := {},
+                                                    &z157 := &z156,
+                                                    &z156 := {}, &z155 := {},
+                                                    &z154 := &z153,
+                                                    &z153 := {}, &z152 := {},
+                                                    &z151 := {}, &z150 := {})
+                                              else if $L146 = src_of
+                                                   then (&z158 := {},
+                                                         &z157 := {},
+                                                         &z156 := {},
+                                                         &z155 := {},
+                                                         &z154 := {},
+                                                         &z153 := {},
+                                                         &z152 := &z158,
+                                                         &z151 := &z158,
+                                                         &z150 := &z155)
+                                                   else (&z158 := {},
+                                                         &z157 := {},
+                                                         &z156 := {},
+                                                         &z155 := {},
+                                                         &z154 := {},
+                                                         &z153 := {},
+                                                         &z152 := {},
+                                                         &z151 := {},
+                                                         &z150 := {}))
+                                ($class) in
+                              let $related =
+                                ({Class: $class} U {} U $dests) in
+                              let $cols =
+                                rec(\ ($L,$fv44).
+                                  if $L = Class
+                                  then rec(\ ($L,$fv45).
+                                         if $L = attrs
+                                         then rec(\ ($L,$fv46).
+                                                if $L = Attribute
+                                                then rec(\ ($L,$cname).
+                                                       if $L = name
+                                                       then rec(\ ($L,$ctype).
+                                                              if $L = type
+                                                              then {cols: 
+                                                                    {
+                                                                    Column: 
+                                                                    {
+                                                                    name: 
+                                                                    $cname,
+                                                                    type: 
+                                                                    $ctype}}}
+                                                              else {})
+                                                            ($fv46)
+                                                       else {})
+                                                     ($fv46)
+                                                else {})
+                                              ($fv45)
+                                         else {})
+                                       ($fv44)
+                                  else {})($related) in
+                              let $tables =
+                                rec(\ ($L,$cname).
+                                  if $L = name
+                                  then {Table: {name: $cname} U $cols}
+                                  else {})($class) in
+                              let $tables =
+                                rec(\ ($L41,$table).
+                                  if $L41 = Table and true
+                                  then let $G43 =
+                                         rec(\ ($L,$cols).
+                                           if $L = cols
+                                           then rec(\ ($L,$fv36).
+                                                  if $L = Column
+                                                  then rec(\ ($L,$fv37).
+                                                         if $L = name
+                                                         then rec(\ ($L,$fv38).
+                                                                if $L
+                                                                   = String
+                                                                then 
+                                                                rec(\ ($cname,$fv39).
+                                                                  let $pkeys =
+                                                                    rec(\ ($L,$fv28).
+                                                                    if 
+                                                                    $L
+                                                                    = attrs
+                                                                    then 
+                                                                    rec(\ ($L,$fv29).
+                                                                    if 
+                                                                    $L
+                                                                    = Attribute
+                                                                    then 
+                                                                    rec(\ ($L,$fv33).
+                                                                    if 
+                                                                    $L
+                                                                    = is_primary
+                                                                    then 
+                                                                    rec(\ ($L,$fv34).
+                                                                    if 
+                                                                    $L
+                                                                    = Boolean
+                                                                    then 
+                                                                    rec(\ ($L,$anyv35).
+                                                                    if 
+                                                                    $L = true
+                                                                    then 
+                                                                    rec(\ ($L,$fv30).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv31).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($pname,$fv32).
+                                                                    if 
+                                                                    $cname
+                                                                    = $pname
+                                                                    then 
+                                                                    {
+                                                                    pkey: 
+                                                                    $cols}
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv31)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv30)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv29)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv34)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv33)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv29)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv28)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $class) in
+                                                                  let $fkeys =
+                                                                    rec(\ ($L,$fv19).
+                                                                    if 
+                                                                    $L
+                                                                    = Class
+                                                                    then 
+                                                                    rec(\ ($L,$fv25).
+                                                                    if 
+                                                                    $L
+                                                                    = is_persistent
+                                                                    then 
+                                                                    rec(\ ($L,$fv26).
+                                                                    if 
+                                                                    $L
+                                                                    = Boolean
+                                                                    then 
+                                                                    rec(\ ($L,$anyv27).
+                                                                    if 
+                                                                    $L = true
+                                                                    then 
+                                                                    rec(\ ($L,$fv20).
+                                                                    if 
+                                                                    $L
+                                                                    = attrs
+                                                                    then 
+                                                                    rec(\ ($L,$fv21).
+                                                                    if 
+                                                                    $L
+                                                                    = Attribute
+                                                                    then 
+                                                                    rec(\ ($L,$fv22).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv23).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($aname,$fv24).
+                                                                    rec(\ ($L,$dcname).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    if 
+                                                                    $cname
+                                                                    = $aname
+                                                                    then 
+                                                                    {
+                                                                    fkeys: 
+                                                                    {
+                                                                    Fkey: 
+                                                                    {
+                                                                    cols: 
+                                                                    $cols,
+                                                                    ref: 
+                                                                    $dcname}}}
+                                                                    else 
+                                                                    {}
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19))
+                                                                    (
+                                                                    $fv23)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv22)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv21)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv20)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv26)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv25)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $dests) in
+                                                                  {Table})
+                                                                ($fv38)
+                                                                else 
+                                                                {})
+                                                              ($fv37)
+                                                         else {})
+                                                       ($fv36)
+                                                  else {})
+                                                ($cols)
+                                           else {})($table) in
+                                       let $G42 =
+                                         rec(\ ($L,$cols).
+                                           if $L = cols
+                                           then rec(\ ($L,$fv36).
+                                                  if $L = Column
+                                                  then rec(\ ($L,$fv37).
+                                                         if $L = name
+                                                         then rec(\ ($L,$fv38).
+                                                                if $L
+                                                                   = String
+                                                                then 
+                                                                rec(\ ($cname,$fv39).
+                                                                  let $pkeys =
+                                                                    rec(\ ($L,$fv28).
+                                                                    if 
+                                                                    $L
+                                                                    = attrs
+                                                                    then 
+                                                                    rec(\ ($L,$fv29).
+                                                                    if 
+                                                                    $L
+                                                                    = Attribute
+                                                                    then 
+                                                                    rec(\ ($L,$fv33).
+                                                                    if 
+                                                                    $L
+                                                                    = is_primary
+                                                                    then 
+                                                                    rec(\ ($L,$fv34).
+                                                                    if 
+                                                                    $L
+                                                                    = Boolean
+                                                                    then 
+                                                                    rec(\ ($L,$anyv35).
+                                                                    if 
+                                                                    $L = true
+                                                                    then 
+                                                                    rec(\ ($L,$fv30).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv31).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($pname,$fv32).
+                                                                    if 
+                                                                    $cname
+                                                                    = $pname
+                                                                    then 
+                                                                    {
+                                                                    pkey: 
+                                                                    $cols}
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv31)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv30)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv29)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv34)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv33)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv29)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv28)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $class) in
+                                                                  let $fkeys =
+                                                                    rec(\ ($L,$fv19).
+                                                                    if 
+                                                                    $L
+                                                                    = Class
+                                                                    then 
+                                                                    rec(\ ($L,$fv25).
+                                                                    if 
+                                                                    $L
+                                                                    = is_persistent
+                                                                    then 
+                                                                    rec(\ ($L,$fv26).
+                                                                    if 
+                                                                    $L
+                                                                    = Boolean
+                                                                    then 
+                                                                    rec(\ ($L,$anyv27).
+                                                                    if 
+                                                                    $L = true
+                                                                    then 
+                                                                    rec(\ ($L,$fv20).
+                                                                    if 
+                                                                    $L
+                                                                    = attrs
+                                                                    then 
+                                                                    rec(\ ($L,$fv21).
+                                                                    if 
+                                                                    $L
+                                                                    = Attribute
+                                                                    then 
+                                                                    rec(\ ($L,$fv22).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv23).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($aname,$fv24).
+                                                                    rec(\ ($L,$dcname).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    if 
+                                                                    $cname
+                                                                    = $aname
+                                                                    then 
+                                                                    {
+                                                                    fkeys: 
+                                                                    {
+                                                                    Fkey: 
+                                                                    {
+                                                                    cols: 
+                                                                    $cols,
+                                                                    ref: 
+                                                                    $dcname}}}
+                                                                    else 
+                                                                    {}
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19))
+                                                                    (
+                                                                    $fv23)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv22)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv21)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv20)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv26)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv25)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $fv19)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $dests) in
+                                                                  $table
+                                                                  U $pkeys
+                                                                  U $fkeys)
+                                                                ($fv38)
+                                                                else 
+                                                                {})
+                                                              ($fv37)
+                                                         else {})
+                                                       ($fv36)
+                                                  else {})
+                                                ($cols)
+                                           else {})($table) in
+                                       if isempty($G43)
+                                       then {$L41: $table}
+                                       else {$L41: $G42}
+                                  else {$L41: $table})($tables) in
+                              $tables
+                         else {})
+                       ($fv48)
+                  else {})
+                ($fv47)
+           else {})
+         ($class)
+    else {})
+  (&z147
+   @ rec(\ ($L70,$asc).
+       if $L70 = Association
+       then (&z149 := {}, &z148 := {}, &z147 := &z149)
+       else if $L70 = dest
+            then (&z149 := &z148 U $asc, &z148 := {}, &z147 := {})
+            else if $L70 = src
+                 then (&z149 := &z148 U $asc, &z148 := {}, &z147 := {})
+                 else (&z149 := {}, &z148 := {}, &z147 := {}))
+   ($db)) in
+let $tables =
+  rec(\ ($L10,$fv6).
+    if $L10 = Table and true
+    then {$L10: rec(\ ($L12,$fv7).
+                  if $L12 = fkeys and true
+                  then {$L12: rec(\ ($L14,$fv8).
+                                if $L14 = Fkey and true
+                                then {$L14: rec(\ ($L16,$ref).
+                                              if $L16 = ref and true
+                                              then let $G18 =
+                                                     rec(\ ($L,$table).
+                                                       if $L = Table
+                                                       then rec(\ ($L,$fv4).
+                                                              if $L = String
+                                                              then rec(\ ($rname,$fv5).
+                                                                    rec(\ ($L,$fv1).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv2).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($tname,$fv3).
+                                                                    if 
+                                                                    $tname
+                                                                    = $rname
+                                                                    then 
+                                                                    {
+                                                                    ref}
+                                                                    else 
+                                                                    {})(
+                                                                    $fv2)
+                                                                    else 
+                                                                    {})(
+                                                                    $fv1)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $table))
+                                                                   ($fv4)
+                                                              else {})
+                                                            ($ref)
+                                                       else {})($tables) in
+                                                   let $G17 =
+                                                     rec(\ ($L,$table).
+                                                       if $L = Table
+                                                       then rec(\ ($L,$fv4).
+                                                              if $L = String
+                                                              then rec(\ ($rname,$fv5).
+                                                                    rec(\ ($L,$fv1).
+                                                                    if 
+                                                                    $L = name
+                                                                    then 
+                                                                    rec(\ ($L,$fv2).
+                                                                    if 
+                                                                    $L
+                                                                    = String
+                                                                    then 
+                                                                    rec(\ ($tname,$fv3).
+                                                                    if 
+                                                                    $tname
+                                                                    = $rname
+                                                                    then 
+                                                                    {
+                                                                    Table: 
+                                                                    $table}
+                                                                    else 
+                                                                    {})(
+                                                                    $fv2)
+                                                                    else 
+                                                                    {})(
+                                                                    $fv1)
+                                                                    else 
+                                                                    {})
+                                                                    (
+                                                                    $table))
+                                                                   ($fv4)
+                                                              else {})
+                                                            ($ref)
+                                                       else {})($tables) in
+                                                   if isempty($G18)
+                                                   then {$L16: $ref}
+                                                   else {$L16: $G17}
+                                              else {$L16: $ref})
+                                            ($fv8)}
+                                else {$L14: $fv8})
+                              ($fv7)}
+                  else {$L12: $fv7})
+                ($fv6)}
+    else {$L10: $fv6})($tables) in
+$tables

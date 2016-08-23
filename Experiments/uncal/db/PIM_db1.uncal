@@ -1,0 +1,30 @@
+(* $Id: PIM_db1.uncal,v 1.1 2009/01/03 17:46:20 hu Exp $ *)
+
+&root @ cycle(
+( &root := {top: &c1, top: &c2},
+
+  &c1 := {Customer: {name: {String: "Tanaka"},
+      	 	     addRef: &a11,
+		     orderRef: &o11}},
+  &c2 := {Customer: {name: {String: "Sato"},
+      	 	     addRef: &a11,
+		     addRef: &a22,
+		     orderRef: &o21,
+		     orderRef: &o22}},
+
+ &a11 := {CustomerAddress: {type: {String: "Office"},
+      	 		    maddRef: &ma11}},
+ &a22 := {CustomerAddress: {type: {String: "Shipping"},
+      	 		    maddRef: &ma22}},
+ &ma11 := {MasterAddress: {street: {String: "Hongo 7-3-1"},
+      	 		  city: {String: "Tokyo"},
+			  zip: {String: "113-8656"}}},
+ &ma22 := {MasterAddress: {street: {String: "Waseda 1-1-1"},
+      	 		  city: {String: "Tokyo"},
+			  zip: {String: "169-0051"}}},
+
+ &o11 := {CustomerOrder: {number: {String: "1111"}}},
+ &o21 := {CustomerOrder: {number: {String: "2222"}}},
+ &o22 := {CustomerOrder: {number: {String: "3333"}}}
+
+))

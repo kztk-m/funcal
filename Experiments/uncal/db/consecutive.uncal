@@ -1,0 +1,5 @@
+rec(\ ($l,$g).
+  rec(\ ($l',$g').   
+     if $l = $l' then $g' 
+     else             {}
+  )($g))($db) 

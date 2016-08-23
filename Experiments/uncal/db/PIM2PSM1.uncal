@@ -1,0 +1,193 @@
+rec(\ ($L,$fv43).
+  if $L = top
+  then rec(\ ($L,$fv44).
+         if $L = Customer
+         then rec(\ ($L,$order).if $L = orderRef then {top: $order} else {})
+              ($fv44)
+         else {})
+       ($fv43)
+  else {})
+(rec(\ ($L36,$customer).
+   if $L36 = top and true
+   then {$L36: rec(\ ($L38,$fv1).
+                 if $L38 = Customer and true
+                 then {$L38: rec(\ ($L40,$order).
+                               if $L40 = orderRef and true
+                               then let $G42 =
+                                      rec(\ ($L,$orderInf).
+                                        if $L = CustomerOrder
+                                        then {orderRef}
+                                        else {})($order) in
+                                    let $G41 =
+                                      rec(\ ($L,$orderInf).
+                                        if $L = CustomerOrder
+                                        then {Order: {stereotype: {String: 
+                                                                   {"complexType"}},
+                                                      customerRef: $customer}
+                                                     U $orderInf}
+                                        else {})($order) in
+                                    if isempty($G42)
+                                    then {$L40: $order}
+                                    else {$L40: $G41}
+                               else {$L40: $order})
+                             ($fv1)}
+                 else {$L38: $fv1})
+               ($customer)}
+   else {$L36: $customer})
+ (rec(\ ($L28,$fv25).
+    if $L28 = top and true
+    then {$L28: rec(\ ($L30,$fv26).
+                  if $L30 = Customer and true
+                  then {$L30: rec(\ ($L32,$add).
+                                if $L32 = addRef and true
+                                then let $G34 =
+                                       rec(\ ($L,$fv4).
+                                         if $L = CustomerAddress
+                                         then rec(\ ($L,$type).
+                                                if $L = type
+                                                then rec(\ ($L,$fv2).
+                                                       if $L
+                                                          = CustomerAddress
+                                                       then rec(\ ($L,$fv3).
+                                                              if $L = maddRef
+                                                              then rec(\ ($L,$madd).
+                                                                    if 
+                                                                    $L
+                                                                    = MasterAddress
+                                                                    then 
+                                                                    {
+                                                                    addRef}
+                                                                    else 
+                                                                    {})
+                                                                   ($fv3)
+                                                              else {})
+                                                            ($fv2)
+                                                       else {})
+                                                     ($add)
+                                                else {})
+                                              ($fv4)
+                                         else {})($add) in
+                                     let $G33 =
+                                       rec(\ ($L,$fv4).
+                                         if $L = CustomerAddress
+                                         then rec(\ ($L,$type).
+                                                if $L = type
+                                                then rec(\ ($L,$fv2).
+                                                       if $L
+                                                          = CustomerAddress
+                                                       then rec(\ ($L,$fv3).
+                                                              if $L = maddRef
+                                                              then rec(\ ($L,$madd).
+                                                                    if 
+                                                                    $L
+                                                                    = MasterAddress
+                                                                    then 
+                                                                    {
+                                                                    Address: 
+                                                                    {
+                                                                    type: 
+                                                                    $type}
+                                                                    U {
+                                                                    stereotype: 
+                                                                    {
+                                                                    String: 
+                                                                    {
+                                                                    "simpleType"}}}
+                                                                    U $madd}
+                                                                    else 
+                                                                    {})
+                                                                   ($fv3)
+                                                              else {})
+                                                            ($fv2)
+                                                       else {})
+                                                     ($add)
+                                                else {})
+                                              ($fv4)
+                                         else {})($add) in
+                                     if isempty($G34)
+                                     then {$L32: $add}
+                                     else {$L32: $G33}
+                                else {$L32: $add})
+                              ($fv26)}
+                  else {$L30: $fv26})
+                ($fv25)}
+    else {$L28: $fv25})
+  (rec(\ ($L20,$fv18).
+     if $L20 = top and true
+     then {$L20: rec(\ ($L22,$customer2).
+                   if $L22 = Customer and true
+                   then let $G24 =
+                          rec(\ ($L,$fv5).
+                            if $L = name
+                            then rec(\ ($L,$fv6).
+                                   if $L = String
+                                   then rec(\ ($L,$anyv7).
+                                          if $L = "Sato"
+                                          then {Customer}
+                                          else {})
+                                        ($fv6)
+                                   else {})
+                                 ($fv5)
+                            else {})($customer2) in
+                        let $G23 =
+                          rec(\ ($L,$fv5).
+                            if $L = name
+                            then rec(\ ($L,$fv6).
+                                   if $L = String
+                                   then rec(\ ($L,$anyv7).
+                                          if $L = "Sato"
+                                          then $customer2
+                                               U {id: {Integer: {2}},
+                                                  stereotype: {String: 
+                                                               {"complexType"}}}
+                                          else {})
+                                        ($fv6)
+                                   else {})
+                                 ($fv5)
+                            else {})($customer2) in
+                        if isempty($G24)
+                        then {$L22: $customer2}
+                        else {$L22: $G23}
+                   else {$L22: $customer2})
+                 ($fv18)}
+     else {$L20: $fv18})
+   (rec(\ ($L13,$fv11).
+      if $L13 = top and true
+      then {$L13: rec(\ ($L15,$customer1).
+                    if $L15 = Customer and true
+                    then let $G17 =
+                           rec(\ ($L,$fv8).
+                             if $L = name
+                             then rec(\ ($L,$fv9).
+                                    if $L = String
+                                    then rec(\ ($L,$anyv10).
+                                           if $L = "Tanaka"
+                                           then {Customer}
+                                           else {})
+                                         ($fv9)
+                                    else {})
+                                  ($fv8)
+                             else {})($customer1) in
+                         let $G16 =
+                           rec(\ ($L,$fv8).
+                             if $L = name
+                             then rec(\ ($L,$fv9).
+                                    if $L = String
+                                    then rec(\ ($L,$anyv10).
+                                           if $L = "Tanaka"
+                                           then $customer1
+                                                U {id: {Integer: {1}},
+                                                   stereotype: {String: 
+                                                                {"complexType"}}}
+                                           else {})
+                                         ($fv9)
+                                    else {})
+                                  ($fv8)
+                             else {})($customer1) in
+                         if isempty($G17)
+                         then {$L15: $customer1}
+                         else {$L15: $G16}
+                    else {$L15: $customer1})
+                  ($fv11)}
+      else {$L13: $fv11})
+    ($db)))))

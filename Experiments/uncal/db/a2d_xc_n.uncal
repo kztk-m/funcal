@@ -1,0 +1,4 @@
+rec(\ ($l,$g).
+  if $l = a then {d: &}
+  else if $l = c then & 
+  else                {$l: &})($db) 

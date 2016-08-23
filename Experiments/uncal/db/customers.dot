@@ -1,0 +1,26 @@
+digraph test { 1 -> 0 [label = 1003]; 3 -> 2 [label = "\"16/12/2008\""];
+               5 -> 4 [label = 1002]; 7 -> 6 [label = "\"16/10/2008\""];
+               9 -> 8 [label = 1001]; 11 -> 10 [label = "\"16/07/2008\""];
+               13 -> 12 [label = "\"IPL of Tokyo\""];
+               15 -> 14 [label = "\"100-888\""];
+               17 -> 16 [label = contractual];
+               19 -> 18 [label = "\"BiG office of Tokyo\""];
+               21 -> 20 [label = "\"200-777\""]; 23 -> 22 [label = shipping];
+               24 -> 3 [label = date]; 24 -> 1 [label = no];
+               24 -> 39 [label = order_of]; 25 -> 15 [label = code];
+               25 -> 13 [label = info]; 25 -> 17 [label = type];
+               27 -> 26 [label = "\"kato@biglab\""];
+               29 -> 28 [label = "\"Kato\""]; 30 -> 7 [label = date];
+               30 -> 5 [label = no]; 30 -> 40 [label = order_of];
+               31 -> 11 [label = date]; 31 -> 9 [label = no];
+               31 -> 40 [label = order_of]; 32 -> 21 [label = code];
+               32 -> 19 [label = info]; 32 -> 23 [label = type];
+               34 -> 33 [label = "\"tanaka@gmail\""];
+               36 -> 35 [label = "\"tanaka@biglab\""];
+               38 -> 37 [label = "\"Tanaka\""]; 39 -> 25 [label = add];
+               39 -> 32 [label = add]; 39 -> 27 [label = email];
+               39 -> 29 [label = name]; 39 -> 24 [label = order];
+               40 -> 32 [label = add]; 40 -> 34 [label = email];
+               40 -> 36 [label = email]; 40 -> 38 [label = name];
+               40 -> 30 [label = order]; 40 -> 31 [label = order];
+               41 -> 39 [label = customer]; 41 -> 40 [label = customer] }
