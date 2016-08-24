@@ -1,5 +1,5 @@
 all: Main.hs Converter.hs Lexer.hs Parser.hs 
-	ghc --make Main
+	ghc -O --make Main
 
 Lexer.hs : Lexer.x 
 	alex -g Lexer.x

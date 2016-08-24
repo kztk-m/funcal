@@ -759,9 +759,9 @@ toMonadicFUnCAL e = evalState (eraseFun $ go [] e) 0
         bind (go env e2) $ TEFun $ \y -> 
         TEReturn (TEBin OpOr x y)
       FNot   e ->
-        bind (go env e) (TEReturn $ TEVar $ Name "not") 
+        bind (go env e) (TEReturn $ TEVar $ FName "not") 
       FIsEmpty e ->
-        bind (go env e) (TEVar $ Name "isEmptyG")
+        bind (go env e) (TEVar $ FName "isEmptyG")
 
     eraseFun (TEFun f) = do
       x <- newName 

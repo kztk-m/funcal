@@ -13,13 +13,15 @@ type IExp a = Info (Exp a) a
 
 data Name = Name String 
           | MName String
+          | FName String 
           | IName Int
           | IName' Int 
             deriving (Eq,Ord) 
 
 instance Show Name where 
     show (Name s)   = "x" ++ dropWhile (=='$') s 
-    show (MName s)  = "m" ++ dropWhile (=='&') s 
+    show (MName s)  = "m" ++ dropWhile (=='&') s
+    show (FName s)  = s 
     show (IName i)  = "t" ++ show i 
     show (IName' i) = "v" ++ show i 
 
