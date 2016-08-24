@@ -1,3 +1,6 @@
+{-# LANGUAGE DeriveFunctor, PatternGuards #-}
+
+{- | Rooted, edge-labeled, graphs with epsilon edges. -}
 module Language.FUnCAL.Graph where 
 
 import Control.DeepSeq 
@@ -9,28 +12,34 @@ import Data.Maybe (fromJust)
 import qualified Data.IntMap as IM
 import qualified Data.IntSet as IS 
 
+import qualified Data.Map as M 
+
 import Text.PrettyPrint.HughesPJ
 import Debug.Trace
 
--- data Edge  a = Eps    -- ^ epsilon edge
---              | Lab a  -- ^ normal edge 
---                deriving (Eq,Ord)
-                        
+import qualified Language.Dot as Dot
+import qualified Data.Graph   as HsGraph 
+
+import Data.List (isPrefixOf)
+
+
+import Control.Monad (mplus)
+import Control.Monad.State (StateT, execStateT, get, put)
+import System.IO (IOMode(..), hGetContents, withFile)
+
 data Edge a = EpsTo   !Int
             | LabTo a !Int
-  
+            deriving Functor
+
+              
 instance NFData  a => NFData (Edge a) where 
   rnf (EpsTo i)   = () 
   rnf (LabTo a i) = rnf a 
 
--- -- | Edge-labeled rooted graphs 
--- data Graph a = Graph { vertices :: [Int]
---                      , edges :: [(Int,Edge a,Int)]
---                      , root :: Int }
-
 
 data Graph a = Graph { root      :: Int,
                        adjMatrix :: IM.IntMap [Edge a] }     
+             deriving Functor 
 
 instance Show a => Show (Edge a) where 
     show (EpsTo i)   = "... " ++ show i 
@@ -98,9 +107,106 @@ dotString (Graph r vec) =
       edges = 
           vcat [ text (show $ show v) <> text" -> " <>
                    text (show $ show u)  <+>
-                      brackets (text" label = " <> text (show l) <> text" ")
+                      brackets (text" label = " <> text (show l) <> text " ")
                | (v,es) <- IM.toList vec, LabTo l u <- es ]
- 
+
+
+data D2GState = D2GState !(M.Map Dot.Id [(Maybe Dot.Id, Dot.Id)]) !(Maybe Dot.Id) !(Maybe Dot.Id)
+
+fromDotFile :: String -> IO (Graph Dot.Id)
+fromDotFile filepath =
+  withFile filepath ReadMode $ \fh -> do
+    s <- hGetContents fh
+    either fail return (fromDot filepath s)
+  
+   
+-- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
+
+fromDot :: String -> String -> Either String (Graph Dot.Id)
+fromDot filename str = fmap simplify $ do
+  dot  <- either (Left . show) Right $ Dot.parseDot filename str
+  D2GState vmap firstNode_ markedNode_ <- execStateT (go dot) (D2GState M.empty Nothing Nothing)
+  let (imap, firstNode, markedNode) =
+        (IM.fromAscList $ map (\(k,es) -> (toI k, map dstToI es)) $ M.toList vmap,
+         fmap toI firstNode_, fmap toI markedNode_)
+        where
+          k2kmap :: M.Map Dot.Id Int 
+          k2kmap = M.fromAscList (zip (M.keys vmap) [0..])
+          toI    = fromJust . flip M.lookup k2kmap
+          dstToI (Nothing, k) = EpsTo (toI k)
+          dstToI (Just  l, k) = LabTo l (toI k)
+  let rootCand =
+        case reverse $ HsGraph.stronglyConnComp [ (k,k, map dst es) | (k,es) <- IM.toList imap ] of
+          HsGraph.AcyclicSCC k:_ -> Just k
+          _                      -> markedNode `mplus` firstNode
+  case rootCand of
+    Nothing -> fail "No root candidate" 
+    Just  k -> return $ Graph k imap 
+  where
+    dst (EpsTo k)   = k
+    dst (LabTo _ k) = k
+
+    getLabel :: [Dot.Attribute] -> Maybe Dot.Id 
+    getLabel [] = Nothing
+    getLabel (Dot.AttributeSetValue k v:attrs) | Dot.NameId "label" <- k = Just v
+    getLabel (_:attrs) = getLabel attrs
+
+    isMarked :: Dot.Id -> Bool
+    isMarked (Dot.StringId s) = "{&}" `isPrefixOf` s
+    isMarked _                = False
+
+    storeNode :: Dot.Id -> Bool ->
+                 StateT D2GState (Either String) ()
+    storeNode n b = do 
+      D2GState vmap fn mn <- get
+      let vmap' = M.insertWith (++) n [] vmap 
+      let fn'   = fn `mplus` Just n 
+      let mn'   = if b then Just n else mn
+      put $ D2GState vmap' fn' mn'
+
+    storeEdge :: Dot.Id -> Maybe Dot.Id -> Dot.Id ->
+                 StateT D2GState (Either String) ()
+
+    storeEdge n l m = do 
+      storeNode n False
+      storeNode m False
+      D2GState vmap fn mn <- get
+      let vmap' = M.insertWith (++) n [(l,m)] vmap 
+      put $ D2GState vmap' fn mn
+    
+    go (Dot.Graph _ _ _ ss) = go' ss
+    go' []     = return ()
+    go' (s:ss) = goStmt s >> go' ss
+
+    goStmt (Dot.NodeStatement (Dot.NodeId n _) attrs) =
+      storeNode n (maybe False isMarked $ getLabel attrs) 
+
+    goStmt (Dot.EdgeStatement (e:entities) attrs) = do 
+      let l = getLabel attrs
+      ns <- getSources e 
+      mapM_ (\n -> goEdge l n entities) ns
+
+    goStmt _ = return () 
+      
+    getSources (Dot.ENodeId Dot.NoEdge (Dot.NodeId n _)) = return [n]
+    getSources _                                         = fail   "Subgraphs are not supported"
+
+    goEdge l n []     = return () 
+    goEdge l n (e:es) = 
+      procEdge l n e >> goEdge l n es
+
+    procEdge l n (Dot.ENodeId t (Dot.NodeId m _)) =
+      case t of
+        Dot.DirectedEdge   -> storeEdge n l m
+        Dot.UndirectedEdge -> storeEdge n l m >> storeEdge m l n 
+    procEdge l n _ = fail "Subgraphs are not supported"
+      
+  
+  
+  
+  
+
+      
 -- | Applies `elminateEps` and `reduce` in this order. 
 simplify :: Graph a -> Graph a            
 simplify = reduce . eliminateEps 
@@ -144,7 +250,7 @@ eliminateEps (Graph r vec) =
 reduce :: Graph a -> Graph a
 reduce (Graph r vec) = 
   let s = reachable [r] (IS.empty)
-  in trace (show s) $ Graph r $ IM.filterWithKey (\k x -> IS.member k s) vec
+  in Graph r $ IM.filterWithKey (\k x -> IS.member k s) vec
   where
     reachable [] proced = proced
     reachable (q:qs) proced =
