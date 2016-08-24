@@ -1,7 +1,12 @@
 {-# LANGUAGE DeriveFunctor, PatternGuards #-}
 
 {- | Rooted, edge-labeled, graphs with epsilon edges. -}
-module Language.FUnCAL.Graph where 
+module Language.FUnCAL.Graph (
+  Edge(..), Graph(..), uncalString, dotString,
+  fromDot, fromDotFile, simplify, eliminateEps, reduce,
+  vertexSize, edgeSize 
+
+                             ) where 
 
 import Control.DeepSeq 
 import Data.Maybe (fromJust)
@@ -17,7 +22,8 @@ import qualified Data.Map as M
 import Text.PrettyPrint.HughesPJ
 import Debug.Trace
 
-import qualified Language.Dot as Dot
+import qualified Language.FUnCAL.DotParser as Dot
+import qualified Language.FUnCAL.DotSyntax as Dot 
 import qualified Data.Graph   as HsGraph 
 
 import Data.List (isPrefixOf)
@@ -25,7 +31,7 @@ import Data.List (isPrefixOf)
 
 import Control.Monad (mplus)
 import Control.Monad.State (StateT, execStateT, get, put)
-import System.IO (IOMode(..), hGetContents, withFile)
+import System.IO (IOMode(..), hGetContents, readFile )
 
 data Edge a = EpsTo   !Int
             | LabTo a !Int
@@ -111,26 +117,24 @@ dotString (Graph r vec) =
                | (v,es) <- IM.toList vec, LabTo l u <- es ]
 
 
-data D2GState = D2GState !(M.Map Dot.Id [(Maybe Dot.Id, Dot.Id)]) !(Maybe Dot.Id) !(Maybe Dot.Id)
+data D2GState = D2GState !(M.Map Dot.ID [(Maybe Dot.ID, Dot.ID)]) !(Maybe Dot.ID) !(Maybe Dot.ID)
 
-fromDotFile :: String -> IO (Graph Dot.Id)
+fromDotFile :: String -> IO (Graph Dot.ID)
 fromDotFile filepath =
-  withFile filepath ReadMode $ \fh -> do
-    s <- hGetContents fh
-    either fail return (fromDot filepath s)
+  either fail return . fromDot =<< readFile filepath 
   
    
 -- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
 
-fromDot :: String -> String -> Either String (Graph Dot.Id)
-fromDot filename str = fmap simplify $ do
-  dot  <- either (Left . show) Right $ Dot.parseDot filename str
+fromDot :: String -> Either String (Graph Dot.ID)
+fromDot str = fmap simplify $ do
+  dot  <- Dot.parseDot str
   D2GState vmap firstNode_ markedNode_ <- execStateT (go dot) (D2GState M.empty Nothing Nothing)
   let (imap, firstNode, markedNode) =
         (IM.fromAscList $ map (\(k,es) -> (toI k, map dstToI es)) $ M.toList vmap,
          fmap toI firstNode_, fmap toI markedNode_)
         where
-          k2kmap :: M.Map Dot.Id Int 
+          k2kmap :: M.Map Dot.ID Int 
           k2kmap = M.fromAscList (zip (M.keys vmap) [0..])
           toI    = fromJust . flip M.lookup k2kmap
           dstToI (Nothing, k) = EpsTo (toI k)
@@ -146,16 +150,16 @@ fromDot filename str = fmap simplify $ do
     dst (EpsTo k)   = k
     dst (LabTo _ k) = k
 
-    getLabel :: [Dot.Attribute] -> Maybe Dot.Id 
+    getLabel :: [Dot.Attribute] -> Maybe Dot.ID 
     getLabel [] = Nothing
-    getLabel (Dot.AttributeSetValue k v:attrs) | Dot.NameId "label" <- k = Just v
+    getLabel (Dot.Attr k v:attrs) | Dot.IDString "label" <- k = Just v
     getLabel (_:attrs) = getLabel attrs
 
-    isMarked :: Dot.Id -> Bool
-    isMarked (Dot.StringId s) = "{&}" `isPrefixOf` s
+    isMarked :: Dot.ID -> Bool
+    isMarked (Dot.IDString s) = "{&}" `isPrefixOf` s
     isMarked _                = False
 
-    storeNode :: Dot.Id -> Bool ->
+    storeNode :: Dot.ID -> Bool ->
                  StateT D2GState (Either String) ()
     storeNode n b = do 
       D2GState vmap fn mn <- get
@@ -164,7 +168,7 @@ fromDot filename str = fmap simplify $ do
       let mn'   = if b then Just n else mn
       put $ D2GState vmap' fn' mn'
 
-    storeEdge :: Dot.Id -> Maybe Dot.Id -> Dot.Id ->
+    storeEdge :: Dot.ID -> Maybe Dot.ID -> Dot.ID ->
                  StateT D2GState (Either String) ()
 
     storeEdge n l m = do 
@@ -178,28 +182,30 @@ fromDot filename str = fmap simplify $ do
     go' []     = return ()
     go' (s:ss) = goStmt s >> go' ss
 
-    goStmt (Dot.NodeStatement (Dot.NodeId n _) attrs) =
+    goStmt (Dot.NodeStatement (Dot.NodeID n _) attrs) =
       storeNode n (maybe False isMarked $ getLabel attrs) 
 
-    goStmt (Dot.EdgeStatement (e:entities) attrs) = do 
+    goStmt (Dot.EdgeStatement o os attrs) = do 
       let l = getLabel attrs
-      ns <- getSources e 
-      mapM_ (\n -> goEdge l n entities) ns
+      ns <- getNodes o
+      mapM_ (\n -> goEdge l n os) ns
 
     goStmt _ = return () 
       
-    getSources (Dot.ENodeId Dot.NoEdge (Dot.NodeId n _)) = return [n]
-    getSources _                                         = fail   "Subgraphs are not supported"
+    getNodes (Dot.OfNode (Dot.NodeID n _)) = return [n]
+    getNodes _                         = fail   "Subgraphs are not supported"
 
     goEdge l n []     = return () 
     goEdge l n (e:es) = 
       procEdge l n e >> goEdge l n es
 
-    procEdge l n (Dot.ENodeId t (Dot.NodeId m _)) =
-      case t of
-        Dot.DirectedEdge   -> storeEdge n l m
-        Dot.UndirectedEdge -> storeEdge n l m >> storeEdge m l n 
-    procEdge l n _ = fail "Subgraphs are not supported"
+    procEdge l n (Dot.DirectedEdge e) = do 
+      ns <- getNodes e
+      mapM_ (\m -> storeEdge n l m) ns
+    procEdge l n (Dot.UnDirectedEdge e) = do 
+      ns <- getNodes e
+      mapM_ (\m -> storeEdge n l m >> storeEdge m l n) ns 
+      
       
   
   
@@ -263,6 +269,12 @@ reduce (Graph r vec) =
     dst (LabTo _ d) = d
     dst (EpsTo d)   = d 
     
+
+vertexSize :: Graph a -> Int
+vertexSize (Graph r vec) = IM.size vec
+
+edgeSize :: Graph a -> Int
+edgeSize (Graph r vec) = sum (map (length . snd) $ IM.toList vec)
 
 -- reduce :: Graph a -> Graph a 
 -- reduce graph =

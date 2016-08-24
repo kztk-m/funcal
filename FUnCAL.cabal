@@ -20,15 +20,23 @@ Flag DEBUG
 
 library
   exposed-modules:     Language.FUnCAL, Language.FUnCAL.Graph
-  other-modules:       Language.FUnCAL.Base
+  other-modules:       Language.FUnCAL.Base, Language.FUnCAL.DotLexer, Language.FUnCAL.DotParser, Language.FUnCAL.DotSyntax
   build-depends:       base         >= 4.6  && < 5, 
                        deepseq      >= 1.3  && < 1.5, 
-                       vector       >= 0.11 && < 0.12, 
                        containers   >= 0.5  && < 0.6, 
                        mtl          >= 2.1  && < 2.3, 
                        pretty       >= 1.1  && < 1.3, 
-                       language-dot >= 0.1  && < 0.2
+                       array        >= 0.5  && < 0.6
   ghc-options:         -O2 -rtsopts 
   ghc-prof-options:    -auto-all 
   if flag(DEBUG) 
     cpp-options: -D__DEBUG__
+
+
+executable readdot 
+    main-is:       Benchmarks/ReadDot.hs
+    ghc-options:   -O2 
+                -- -fprof-auto "-with-rtsopts=-p -s -h"
+
+    build-depends: FUnCAL, time, base, containers, pretty, mtl, deepseq, array
+    other-modules: Language.FUnCAL.DotParser, Language.FUnCAL.DotLexer

@@ -32,7 +32,6 @@ import Debug.Trace
 #endif
 
 import Data.List (transpose) 
-import qualified Data.Vector as V
 import Control.Arrow (first)
 
 debug :: String -> a -> a 
