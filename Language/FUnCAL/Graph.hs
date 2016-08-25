@@ -3,42 +3,43 @@
 {- | Rooted, edge-labeled, graphs with epsilon edges. -}
 module Language.FUnCAL.Graph (
   Edge(..), Graph(..), uncalString, dotString,
-  fromDot, fromDotFile, simplify, eliminateEps, reduce,
+  fromDot, fromDotFile, simplify, eliminateEps, reduce, removeDup,
   vertexSize, edgeSize, Dot.ID(..) 
 
                              ) where 
 
 import Control.DeepSeq 
-import Data.Maybe (fromJust)
-
-
--- import qualified Data.Vector as V 
--- import qualified Data.Vector.Mutable as MV
-import qualified Data.IntMap as IM
-import qualified Data.IntSet as IS 
-
-import qualified Data.Map as M 
-
-import Text.PrettyPrint.HughesPJ
-import Debug.Trace
-
-import qualified Language.FUnCAL.DotParser as Dot
-import qualified Language.FUnCAL.DotSyntax as Dot 
-import qualified Data.Graph   as HsGraph 
-
-import Data.List (isPrefixOf)
 
 
 import Control.Monad (mplus)
 import Control.Monad.State (StateT, execStateT, get, put)
+import qualified Data.Graph   as HsGraph 
+
+import qualified Data.IntMap as IM
+import qualified Data.IntSet as IS 
+
+
+import Data.List (isPrefixOf, sort)
+
+import qualified Data.Map as M 
+import Data.Maybe (fromJust, fromMaybe)
+import qualified Data.Set as S 
+import Debug.Trace
+
+import qualified Language.FUnCAL.DotParser as Dot
+import qualified Language.FUnCAL.DotSyntax as Dot 
 import System.IO (readFile)
-import Data.Maybe (fromMaybe)
 
-data Edge a = EpsTo   !Int
-            | LabTo a !Int
-            deriving Functor
+import Text.PrettyPrint.HughesPJ
 
-              
+data Edge a = EpsTo   !Int 
+            | LabTo a !Int 
+            deriving (Functor, Eq, Ord)
+
+
+dst (EpsTo d)   = d
+dst (LabTo _ d) = d
+                     
 instance NFData  a => NFData (Edge a) where 
   rnf (EpsTo i)   = () 
   rnf (LabTo a i) = rnf a 
@@ -55,14 +56,12 @@ instance Show a => Show (Edge a) where
 instance Show a => Show (Graph a) where 
     show (Graph r vec) = render doc
       where
-        -- vs = S.toList $ S.fromList (vs') `S.intersection`
-        --        (S.fromList $ r:concatMap (\(s,_,d) -> [s,d]) es)
         doc = hsep [text "R:", 
-                  nest 4 (text $ show r)] $$
+                    nest 4 (text $ show r)] $$
               -- hsep [text "V:",
-              --     nest 4 $ sep (punctuate comma $ map (text.show) vs)] $$
+              --       nest 4 $ sep (punctuate comma $ map (text . show) $ IM.keys vec) ] $$
               hsep [text "E:",
-                  nest 4 $ sep (punctuate comma $ map pprEdges $ IM.toList vec )]
+                    nest 4 $ sep (punctuate comma $ map pprEdges $ IM.toList vec )]
         pprEdges (s, es) =
           text (show s) <+> vcat (punctuate comma $ map pprEdge es)
         pprEdge (EpsTo d) = 
@@ -70,10 +69,6 @@ instance Show a => Show (Graph a) where
         pprEdge (LabTo a d) = 
           text "--[" <+> text (show a) <+> text "]->" <+> text (show d)
         
-        -- "R: " ++ show r ++ "\n" ++
-        -- "V: " ++ show vs ++ "\n" ++
-        -- "E: " ++ show es ++ "\n" 
-
 
 instance NFData a => NFData (Graph a) where 
   rnf (Graph r vec) = rnf vec `seq` rnf r 
@@ -84,7 +79,6 @@ uncalString (Graph r vec) =
   -- to avoid bug in UnCAL we unfold a root once.
   render $ goTs (fromJust $ lookup r eM) <> text " @ cycle((" $$ go eM <> text "))"
   where    
---    eM = M.toList $ M.fromListWith (++) $ [(v,[]) | v <- vs] ++ [ (s,[(e,d)]) | (s,e,d) <- es ]
     eM = IM.toList vec 
     n i = text ("&xx"++show i)
     go []     = empty 
@@ -128,7 +122,7 @@ fromDotFile filepath =
 -- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
 
 fromDot :: String -> Either String (Graph Dot.ID)
-fromDot str = fmap simplify $ do
+fromDot str = fmap (reduce . removeDup) $ do
   dot  <- Dot.parseDot str
   D2GState vmap firstNode_ markedNode_ <- execStateT (go dot) (D2GState M.empty Nothing Nothing)
   let (imap, firstNode, markedNode) =
@@ -148,9 +142,6 @@ fromDot str = fmap simplify $ do
     Nothing -> fail "No root candidate" 
     Just  k -> return $ Graph k imap 
   where
-    dst (EpsTo k)   = k
-    dst (LabTo _ k) = k
-
     getLabel :: [Dot.Attribute] -> Maybe Dot.ID 
     getLabel [] = Nothing
     getLabel (Dot.Attr k v:attrs) | Dot.StringID "label" <- k = Just v
@@ -171,40 +162,34 @@ fromDot str = fmap simplify $ do
 
     storeEdge :: Dot.ID -> Maybe Dot.ID -> Dot.ID ->
                  StateT D2GState (Either String) ()
-
-    storeEdge n l m = do 
+    storeEdge n l m = do
       storeNode n False
-      storeNode m False
+      storeNode m False 
       D2GState vmap fn mn <- get
       let vmap' = M.insertWith (++) n [(l,m)] vmap 
       put $ D2GState vmap' fn mn
     
-    go (Dot.Graph _ _ _ ss) = go' ss
-    go' = foldr ((>>) . goStmt) (return ()) 
-
+    go (Dot.Graph _ _ _ ss) = mapM_ goStmt ss
 
     goStmt (Dot.NodeStatement (Dot.NodeID n _) attrs) =
       storeNode n (maybe False isMarked $ getLabel attrs) 
 
-    goStmt (Dot.EdgeStatement o os attrs) = do 
+    goStmt (Dot.EdgeStatement src ds attrs) = do 
       let l = getLabel attrs
-      ns <- getNodes o
-      mapM_ (\n -> goEdge l n os) ns
+      ns <- getNodes src
+      mapM_ (\n -> mapM_ (goEdge l n) ds) ns
 
     goStmt _ = return () 
       
     getNodes (Dot.OfNode (Dot.NodeID n _)) = return [n]
-    getNodes _                         = fail   "Subgraphs are not supported"
+    getNodes _                             = fail   "Subgraphs are not supported"
 
-    goEdge l n = foldr ((>>) . procEdge l n) (return ()) 
-
-
-    procEdge l n (Dot.DirectedEdge e) = do 
-      ns <- getNodes e
-      mapM_ (storeEdge n l) ns
-    procEdge l n (Dot.UnDirectedEdge e) = do 
-      ns <- getNodes e
-      mapM_ (\m -> storeEdge n l m >> storeEdge m l n) ns 
+    goEdge l n (Dot.DirectedEdge d) = do 
+      ms <- getNodes d
+      mapM_ (storeEdge n l) ms
+    goEdge l n (Dot.UnDirectedEdge d) = do 
+      ms <- getNodes d
+      mapM_ (\m -> storeEdge n l m >> storeEdge m l n) ms
       
       
   
@@ -214,32 +199,31 @@ fromDot str = fmap simplify $ do
 
       
 -- | Applies `elminateEps` and `reduce` in this order. 
-simplify :: Graph a -> Graph a            
-simplify = reduce . eliminateEps 
+simplify :: Ord a => Graph a -> Graph a            
+simplify = reduce . eliminateEps . removeDup
 
--- eliminateEps :: Graph a -> Graph a 
--- eliminateEps graph = -- trace (show epsFrom) $ 
---   graph { edges = concatMap (\(s,e,d) -> addPath [s] e d S.empty []) nonEps }
---   where
---     nonEps       = [ (s,Lab a,d) | (s,Lab a,d) <- edges graph ]
---     epsFrom      = M.fromListWith (++) [ (d,[s]) | (s,Eps,d) <- edges graph ]
---     addPath [] _ _ _ trav = trav
---     addPath (v:qs) e d looked trav 
---       | v `S.member` looked = addPath qs e d looked trav
---       | otherwise =
---           case M.lookup v epsFrom of
---             Nothing     -> addPath qs e d (S.insert v looked) ((v,e,d):trav)
---             Just ws     -> addPath (ws++qs) e d (S.insert v looked) ((v,e,d):trav)
-
+removeDup :: Ord a => Graph a -> Graph a
+removeDup (Graph r vec) = Graph r vec'
+  where
+    vec' = IM.map (S.toList . S.fromList) vec 
+                          
 eliminateEps :: Graph a -> Graph a
-eliminateEps (Graph r vec) = 
+eliminateEps (Graph r vec) = resolveReachable $ 
   Graph r $ IM.fromListWith (++) $ 
     map (\(s,e,d) -> (s, [LabTo e d])) edges' 
   where
+    resolveReachable (Graph r vec) =
+      let us = concatMap (filter isNotKey . map dst . snd) $ IM.toList vec
+      in Graph r $ foldr (\a -> IM.insertWith (++) a []) vec us
+      where
+        isNotKey k = not $ IM.member k vec 
+
+    
     nonEpsEdges =
       [ (s,a,d) | (s,es) <- IM.toList vec, (LabTo a d) <- es ]
     epsEdges =
       [ (s,d) | (s,es) <- IM.toList vec, (EpsTo d) <- es ]
+
     epsFrom = IM.fromListWith (++) [ (d,[s]) | (s,d) <- epsEdges ]
 
     addPath [] _ _ _ trav = trav
@@ -266,12 +250,9 @@ reduce (Graph r vec) =
         let ws = map dst $ fromMaybe [] $ IM.lookup q vec
         in reachable (ws++qs) (IS.insert q proced)
 
-    dst (LabTo _ d) = d
-    dst (EpsTo d)   = d 
-    
 
 vertexSize :: Graph a -> Int
-vertexSize (Graph r vec) = IM.size vec
+vertexSize (Graph r vec) = IM.size vec 
 
 edgeSize :: Graph a -> Int
 edgeSize (Graph r vec) = sum (map (length . snd) $ IM.toList vec)

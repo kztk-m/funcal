@@ -34,15 +34,10 @@ import Language.FUnCAL.Graph
 import Debug.Trace 
 #endif
 
-import Data.List (transpose) 
 import Control.Arrow (first)
-import Data.STRef (STRef)
-import Control.Monad.ST (ST)
-import Data.STRef (writeSTRef)
-import Data.STRef (newSTRef)
-import Data.STRef (readSTRef)
-import Data.STRef (modifySTRef')
-import Control.Monad.ST (runST)
+import Control.Monad.ST (ST, runST)
+import Data.List (transpose) 
+import Data.STRef (STRef, modifySTRef', newSTRef, readSTRef, writeSTRef)
 
 debug :: String -> a -> a 
 #ifdef __DEBUG__
@@ -83,7 +78,7 @@ runMemo (Memo r) = r
 trans :: Monad m => Memo (m a) -> m (Memo a) 
 trans (Memo x) = 
     unsafePerformIO $ do y <- x 
-                         return (liftM (Memo . return) y)
+                         return (fmap (Memo . return) y)
 
 -- | This is prepared for bidirectionalization. 
 --   See <https://bitbucket.org/kztk/cheap-b18n>
@@ -110,7 +105,7 @@ instance Monad m => Applicative (MemoT m) where
 instance Monad m => Monad (MemoT m) where 
     return x = MemoT $ return $ return x 
     MemoT x >>= f = 
-        MemoT $ join $ liftM (liftM join . trans . liftM (unMemoT . f)) x
+        MemoT $ join $ fmap (fmap join . trans . fmap (unMemoT . f)) x
         where unMemoT (MemoT x) = x 
 
 
@@ -242,11 +237,8 @@ data Thunk m a = Suspended (m a)
 data G m a = GEmp 
            | GCons  a !(G m a)
            | GUnion   !(G m a)   !(G m a)
-           | GUnions  ![G m a]
+--           | GUnions  ![G m a]
            | GRef     !(Loc m (Thunk m (G m a)))
-             -- ^ Strict union; this would be useful when the the number 
-             --   of graphs for union is fixed in a transformation.
-             --   Invariant: the length of the list is >= 3.
 
 
 {-# INLINE newLoc #-}
@@ -304,8 +296,6 @@ instance Show a => Show (MemoStable (G MemoStable a)) where
   show x = show $ unsafePerformIO $ runMemoStable $ asTerm =<< x
   showList x s = unlines (map show x) ++ s 
 
-
-
 {-# INLINABLE empG #-}
 empG :: Memoizable m => m (G m a)
 empG = return GEmp 
@@ -314,13 +304,14 @@ empG = return GEmp
 end :: Memoizable m => m (G m a)
 end = empG 
 
+{-# INLINE[1] consG #-}
 {-# SPECIALIZE consG :: a -> G Memo a -> Memo (G Memo a) #-}
 {-# SPECIALIZE consG :: a -> G IO a -> IO (G IO a) #-}
 {-# SPECIALIZE consG :: a -> G (MemoST s) a -> MemoST s (G (MemoST s) a) #-}
 consG :: Memoizable m => a -> G m a -> m (G m a)
 consG a x = GRef <$> newLoc (Evaluated $ GCons a x)
 
-
+{-# INLINABLE[1] consGUS #-}
 consGUS :: Memoizable m => a -> G m a -> m (G m a)
 consGUS a x = return $ GCons a x
 
@@ -359,27 +350,25 @@ instance Memoizable m => Monoid (m (G m a)) where
     unionG x y 
 
 -- | Edge-set union 
-{-# INLINABLE unionG #-}
+{-# INLINABLE[1] unionG #-}
 unionG :: Memoizable m => G m a -> G m a -> m (G m a)
 unionG x y = GRef <$> newLoc (Evaluated $ GUnion x y)
 
 unionGUS :: Memoizable m => G m a -> G m a -> m (G m a)
 unionGUS x y = return $ GUnion x y 
 
--- unionG g1 g2 = do { r1 <- newRef g1 
---                   ; r2 <- newRef g2
---                   ; u <- newUniq 
---                   ; return $  GUnion u r1 r2 }
 
 -- | List-version of `unionG`
+{-# INLINABLE[1] unionsG #-}
 {-# SPECIALIZE unionsG :: [ G Memo a ] -> Memo (G Memo a) #-}
 {-# SPECIALIZE unionsG :: [ G IO a ] -> IO (G IO a) #-}
 {-# SPECIALIZE unionsG :: [ G (MemoST s) a ] -> MemoST s (G (MemoST s) a) #-}
 unionsG :: Memoizable m => [ G m a ] -> m (G m a)
-unionsG []    = empG 
-unionsG [x]   = return x 
-unionsG [x,y] = unionG x y 
-unionsG xs  = GRef <$> newLoc (Evaluated $ GUnions xs)
+unionsG []     = empG 
+unionsG [x]    = return x
+unionsG (x:xs) = unionG x =<< unionsG xs 
+-- unionsG [x,y] = unionG x y 
+-- unionsG xs  = GRef <$> newLoc (Evaluated $ GUnions xs)
 
 {-# INLINE initValue #-}
 initValue :: Memoizable m => m (G m a)
@@ -442,7 +431,7 @@ readLocUpdate loc = go loc S.empty
             return (v, False) 
         case v of
           GRef loc' -> do 
-            v <- go loc' (S.insert (locID loc) proced)
+            v <- go loc' $! S.insert (locID loc) proced
             writeLoc loc (Evaluated v)
             return v 
           gg -> do 
@@ -477,9 +466,6 @@ gparaG !n f arg = do
             x' <- go memo x 
             y' <- go memo y 
             zipWithM unionG x' y'
-          GUnions xs -> do
-            xs' <- mapM (go memo) xs
-            mapM unionsG $ transpose xs'
           GRef loc -> goLoc memo loc 
 
       goLoc memo loc = do
@@ -527,8 +513,6 @@ isEmptyG v = do
         GCons _ _  -> return False
         GUnion x y ->
           liftM2 (&&) (go memo x) (go memo y)
-        GUnions xs -> 
-          and <$> mapM (go memo) xs
         GRef loc -> goLoc memo loc
 
       goLoc memo loc = do {
@@ -537,28 +521,28 @@ isEmptyG v = do
         ; if IS.member key tb then
             return True
           else do
-            writeRef memo (IS.insert key tb)
+            writeRef memo $! IS.insert key tb
             readLocUpdate loc >>= go memo }
           
 -- | A version of `toGraph` to obtain epsilon-free graphs 
-{-# SPECIALIZE toGraph' :: G Memo a -> Memo (Graph a) #-}
-{-# SPECIALIZE toGraph' :: G IO a -> IO (Graph a) #-}
-{-# SPECIALIZE toGraph' :: G (MemoST s) a -> MemoST s (Graph a) #-}
-toGraph' :: Memoizable m => G m a -> m (Graph a)
-toGraph' m = reduce . eliminateEps <$> toGraph m
+{-# SPECIALIZE toGraph' :: Ord a => G Memo a -> Memo (Graph a) #-}
+{-# SPECIALIZE toGraph' :: Ord a => G IO a -> IO (Graph a) #-}
+{-# SPECIALIZE toGraph' :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
+toGraph' :: (Memoizable m, Ord a) => G m a -> m (Graph a)
+toGraph' m = reduce . removeDup <$> toGraph m
 
 
 -- | Converts internal repretation `G` to `Graph`. 
-{-# SPECIALIZE toGraph :: G Memo a -> Memo (Graph a) #-}
-{-# SPECIALIZE toGraph :: G IO a -> IO (Graph a) #-}
-{-# SPECIALIZE toGraph :: G (MemoST s) a -> MemoST s (Graph a) #-}
-toGraph :: Memoizable m => G m a -> m (Graph a)
-toGraph v = do
+{-# SPECIALIZE toGraph :: Ord a => G Memo a -> Memo (Graph a) #-}
+{-# SPECIALIZE toGraph :: Ord a => G IO a -> IO (Graph a) #-}
+{-# SPECIALIZE toGraph :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
+toGraph :: (Memoizable m, Ord a) => G m a -> m (Graph a)
+toGraph v = removeDup <$> do
   memo <- newRef IM.empty
   counter <- newRef 0
   n <- newNode counter 
-  (eMap, r, _) <- go n v counter memo (IM.fromList [(0,[]), (n,[])])
-  return $ Graph r eMap
+  (eMap, r, b) <- go n v counter memo (IM.fromList [(0,[]), (n,[])])
+  return $ Graph r (if b then IM.insertWith (++) n [] eMap else eMap)
     where     
       newNode counter = do
         i <- readRef counter
@@ -573,24 +557,18 @@ toGraph v = do
           GCons a x -> do
             n' <- newNode counter
             (eMap', r, _) <- go n' x counter memo eMap
-            return (IM.insertWith (++) n [LabTo a r] eMap', n, True)
+            let !eMap'' = IM.insertWith (++) n [LabTo a r] eMap'
+            return (eMap'', n, True)
           GUnion x y -> do
-            n1 <- newNode counter 
-            n2 <- newNode counter 
-            (eMap1,r1,_) <- go n1 x counter memo eMap 
-            (eMap2,r2,_) <- go n2 y counter memo eMap1
-            return (IM.insertWith (++) n [EpsTo r1, EpsTo r2] eMap2, n, True)
-          GUnions xs -> 
-            let h []          eMap rs  = return (eMap,0:rs) 
-                h [(n,x)]     eMap rs = do 
-                  (eMap1,r1, _) <- go n x counter memo eMap
-                  return (eMap1,r1:rs) 
-                h ((n,x):nxs) eMap rs = do
-                  (eMap1,r1, _) <- go n x counter memo eMap 
-                  h nxs eMap1 (r1:rs) 
-            in do ns <- mapM (\_ -> newNode counter) xs
-                  (eMap',roots) <- h (zip ns xs) eMap [] 
-                  return (IM.insertWith (++) n [ EpsTo r | r <- roots ] eMap', n, True)
+            (eMap1, r1, b1) <- go n x counter memo eMap
+            (eMap2, r2, b2) <- go n y counter memo eMap1
+            let !b = b1 || b2 
+            return (eMap2, n, b)
+            -- n1 <- newNode counter 
+            -- n2 <- newNode counter 
+            -- (eMap1,r1,_) <- go n1 x counter memo eMap 
+            -- (eMap2,r2,_) <- go n2 y counter memo eMap1
+            -- return (IM.insertWith (++) n [EpsTo r1, EpsTo r2] eMap2, n, True)
           GRef loc -> goLoc n loc counter memo eMap
 
       goLoc n loc counter memo eMap = do
@@ -603,13 +581,12 @@ toGraph v = do
             v <- readLocUpdate loc 
             (eMap, r, b) <- go n v counter memo eMap
             let eMap' = IM.insertWith (++) n [] eMap 
-            return $ if b then (eMap, r, b) else (eMap', r, True)
+            if b then return (eMap, r, b) else return (eMap', r, True)
             
 
 data TermRepl a = TEmp
                 | TCons a (TermRepl a)
                 | TUnion  (TermRepl a) (TermRepl a)
-                | TUnions [TermRepl a]
                 | TLoc    LInt 
 
 type HeapRepl a = [(LInt, TermRepl a)]                  
@@ -630,11 +607,17 @@ instance Show a => Show (Repl a) where
     concat [ "  " ++ show i ++ ": \t" ++ show t ++ "\n" |  (i,t) <- hs ]
 
 instance Show a => Show (TermRepl a) where
-  show (TEmp)  = "*"
-  show (TCons a x)  = show a ++ " : " ++ show x
-  show (TUnion x y) = show x ++ " U " ++ show y
-  show (TUnions xs) = "U " ++ show xs 
-  show (TLoc loc)   = show loc 
+  show = go False
+    where
+      parensIf b s = if b then "(" ++ s ++ ")" else s 
+      
+      go b TEmp = "*"
+      go b (TCons a x)  = parensIf b $
+                          show a ++ " : " ++ go False x
+      go b (TUnion x y) = parensIf b $
+                          go True x ++ " U " ++ go True y
+      go b (TLoc loc)   = show loc 
+                          
 
 asTerm ::  Memoizable m => G m a -> m (Repl a) 
 asTerm v = do
@@ -648,7 +631,7 @@ asTerm v = do
         ; if IS.member key tb then 
             return (aes, TLoc (LInt key))
           else do 
-            writeRef memo (IS.insert key tb)
+            writeRef memo $! IS.insert key tb
             v <- readLocUpdate loc
             (es, r) <- go v memo aes
             return ((LInt key, r):es, TLoc (LInt key))
@@ -664,17 +647,6 @@ asTerm v = do
             (es1,r1) <- go x memo aes 
             (es2,r2) <- go y memo es1 
             return (es2, TUnion r1 r2)
-          GUnions xs ->
-            let h []  es rs   = return (es, TEmp:rs) 
-                h [x] es rs = do 
-                  (es1,r1) <- go x memo es 
-                  return (es1,r1:rs)
-                h (x:xs) es rs = do 
-                  (es1,r1)  <- go x memo es
-                  (es2,rs') <- h  xs es1 rs 
-                  return (es2, r1:rs')
-            in do (es,roots) <- h xs aes [] 
-                  return (es, TUnions roots)
           GRef loc -> goLoc loc memo aes 
 
 
@@ -700,7 +672,7 @@ fromGraph graph' = do
               Just [] -> return GEmp 
               Just us -> do
                 loc <- newLoc (Evaluated GEmp)
-                writeRef memo $! (IM.insert n (GRef loc) tb)
+                writeRef memo $! IM.insert n (GRef loc) tb
                 writeLoc loc $ Suspended $ do 
                   vs <- mapM (\(LabTo a u) -> do
                                  r <- go u memo 

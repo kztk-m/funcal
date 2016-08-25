@@ -15,7 +15,8 @@ import qualified PIM2PSM
 
 readFromDot :: String -> IO (G IO Label)
 readFromDot filepath = do
-  graph <- fmap (fmap f) (fromDotFile filepath)
+  graph_ <- fromDotFile filepath 
+  let graph = fmap f graph_ 
   putStrLn $ "Read graph: " ++ show (vertexSize graph, edgeSize graph) ++ " from " ++ filepath 
   fromGraph graph 
   where

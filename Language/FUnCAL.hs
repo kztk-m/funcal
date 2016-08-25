@@ -40,5 +40,5 @@ ifM b t f = b >>= (\x -> if x then t else f)
 -- | Monadic version of `(!!)`
 {-# SPECIALIZE nthM :: Int -> Memo [a] -> Memo a #-}
 nthM :: Monad m => Int -> m [a] -> m a 
-nthM n x = fmap (!! n) x 
+nthM n = fmap (!! n) 
 
