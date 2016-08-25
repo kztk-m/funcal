@@ -1,5 +1,6 @@
 {
 {-# OPTIONS_GHC -fno-warn-tabs #-}
+{-# LANGUAGE BangPatterns #-}
 module Language.FUnCAL.DotLexer where
 
 import Data.Char
@@ -18,27 +19,27 @@ $alpha   = [_a-zA-Z\200-\377]
             [sS][tT][rR][iI][cC][tT]
 
 tokens :-
-  <0>          "/*" { beginComment }
-  <comment>    "*/" { endComment } 
+  <0>          "/*" { begin comment }
+  <comment>    "*/" { begin 0 } 
   <comment>    [.\n];
 
   <0> $white+;
   <0> "//".*;
-  <0> "->"     { tok ( wrap $ const Arrow ) }
-  <0> "--"     { tok ( wrap $ const Dash ) }
-  <0> ";"      { tok ( wrap $ const SemiColon ) }
-  <0> "{"      { tok ( wrap $ const LBrace ) }
-  <0> "}"      { tok ( wrap $ const RBrace ) }
-  <0> "["      { tok ( wrap $ const LBracket ) }
-  <0> "]"      { tok ( wrap $ const RBracket ) }
-  <0> ":"      { tok ( wrap $ const Colon ) }
-  <0> ","      { tok ( wrap $ const Comma ) }
-  <0> "="      { tok ( wrap $ const Equal ) }
-  <0> @reserved { tok ( wrap $ Key . map toLower ) }
-  <0> @integer { tok ( wrap $ Int . read) }
-  <0> @float   { tok ( wrap $ Float . read ) }
-  <0> @ident   { tok ( wrap String ) }
-  <0> @string  { tok ( wrap $ String . unescapeQuote ) }
+  <0> "->"      { tok $ const Arrow  }
+  <0> "--"      { tok $ const Dash  }
+  <0> ";"       { tok $ const SemiColon  }
+  <0> "{"       { tok $ const LBrace  }
+  <0> "}"       { tok $ const RBrace  }
+  <0> "["       { tok $ const LBracket  }
+  <0> "]"       { tok $ const RBracket  }
+  <0> ":"       { tok $ const Colon  }
+  <0> ","       { tok $ const Comma  }
+  <0> "="       { tok $ const Equal  }
+  <0> @reserved { tok $ Key . map toLower }
+  <0> @integer  { tok $ Int . read }
+  <0> @float    { tok $ Float . read }
+  <0> @ident    { tok $ String }
+  <0> @string   { tok $ String . unescapeQuote }
 
 {
 data Token = Token { offset :: !Int, line :: !Int, column :: !Int, symbol :: !Symbol } | EOF
@@ -67,34 +68,20 @@ instance Show Symbol where
   show (Float f)  = show f
   show (String s) = show s 
 
-wrap :: (String -> Symbol) -> AlexPosn -> String -> Token
-wrap f (AlexPn off l c) s
-  = Token off l c (f s)
-
 unescapeQuote (_:s) = go s
   where
     go [s]            = []
     go ('\\':'"': ss) = '"' : go ss
     go (c:ss)         = c : go ss 
     
-
-beginComment :: AlexAction Token 
-beginComment _ _ = do
-  alexSetStartCode comment
-  alexMonadScan
-
-endComment :: AlexAction Token
-endComment _ _ = do
-  alexSetStartCode 0
-  alexMonadScan
-
 getAlexPosn :: Alex AlexPosn
 getAlexPosn = Alex $ \s -> Right (s, alex_pos s)
 
-tok :: (AlexPosn -> String -> Token) -> AlexAction Token
-tok f (pos, _, _, str) len = do
-  return $ f pos (take len str)  
-  
+{-# INLINE tok #-}
+tok :: (String -> Symbol) -> AlexAction Token
+tok f (AlexPn !off !l !c, _, _, str) len = 
+  return $ Token off l c (f $ take len str)
+
 
 alexEOF = return EOF    
 }

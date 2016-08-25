@@ -4,10 +4,10 @@ data Graph = Graph Bool GraphType (Maybe ID) [Statement]
 
 data GraphType = Directed | UnDirected
 
-data ID        = IDString String
-               | IDInt    Integer
-               | IDFloat  Double
-               | IDHTML   String
+data ID        = StringID String
+               | IntID    Integer
+               | FloatID  Double
+               | HTMLID   String
                deriving (Eq, Ord)
 
 data Statement

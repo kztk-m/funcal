@@ -36,7 +36,7 @@ library
 executable readdot 
     main-is:       Benchmarks/ReadDot.hs
     ghc-options:   -O2 
-                -- -fprof-auto "-with-rtsopts=-p -s -h"
+                   -fprof-auto "-with-rtsopts=-p -s -h"
 
     build-depends: FUnCAL, time, base, containers, pretty, mtl, deepseq, array
     other-modules: Language.FUnCAL.DotParser, Language.FUnCAL.DotLexer

@@ -4,7 +4,7 @@
 module Language.FUnCAL.Graph (
   Edge(..), Graph(..), uncalString, dotString,
   fromDot, fromDotFile, simplify, eliminateEps, reduce,
-  vertexSize, edgeSize 
+  vertexSize, edgeSize, Dot.ID(..) 
 
                              ) where 
 
@@ -31,7 +31,8 @@ import Data.List (isPrefixOf)
 
 import Control.Monad (mplus)
 import Control.Monad.State (StateT, execStateT, get, put)
-import System.IO (IOMode(..), hGetContents, readFile )
+import System.IO (readFile)
+import Data.Maybe (fromMaybe)
 
 data Edge a = EpsTo   !Int
             | LabTo a !Int
@@ -52,7 +53,7 @@ instance Show a => Show (Edge a) where
     show (LabTo a i) = show a ++ " " ++ show i 
 
 instance Show a => Show (Graph a) where 
-    show (Graph r vec) = render $ doc
+    show (Graph r vec) = render doc
       where
         -- vs = S.toList $ S.fromList (vs') `S.intersection`
         --        (S.fromList $ r:concatMap (\(s,_,d) -> [s,d]) es)
@@ -81,10 +82,10 @@ instance NFData a => NFData (Graph a) where
 uncalString :: Graph String -> String 
 uncalString (Graph r vec) =
   -- to avoid bug in UnCAL we unfold a root once.
-  render $ (goTs (fromJust $ lookup r eM)) <> text " @ cycle((" $$ go eM <> text "))"
+  render $ goTs (fromJust $ lookup r eM) <> text " @ cycle((" $$ go eM <> text "))"
   where    
 --    eM = M.toList $ M.fromListWith (++) $ [(v,[]) | v <- vs] ++ [ (s,[(e,d)]) | (s,e,d) <- es ]
-    eM = IM.toList $ vec 
+    eM = IM.toList vec 
     n i = text ("&xx"++show i)
     go []     = empty 
     go [e]    = goEach e 
@@ -121,7 +122,7 @@ data D2GState = D2GState !(M.Map Dot.ID [(Maybe Dot.ID, Dot.ID)]) !(Maybe Dot.ID
 
 fromDotFile :: String -> IO (Graph Dot.ID)
 fromDotFile filepath =
-  either fail return . fromDot =<< readFile filepath 
+    either fail return . fromDot =<< readFile filepath 
   
    
 -- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
@@ -152,11 +153,11 @@ fromDot str = fmap simplify $ do
 
     getLabel :: [Dot.Attribute] -> Maybe Dot.ID 
     getLabel [] = Nothing
-    getLabel (Dot.Attr k v:attrs) | Dot.IDString "label" <- k = Just v
+    getLabel (Dot.Attr k v:attrs) | Dot.StringID "label" <- k = Just v
     getLabel (_:attrs) = getLabel attrs
 
     isMarked :: Dot.ID -> Bool
-    isMarked (Dot.IDString s) = "{&}" `isPrefixOf` s
+    isMarked (Dot.StringID s) = "{&}" `isPrefixOf` s
     isMarked _                = False
 
     storeNode :: Dot.ID -> Bool ->
@@ -179,8 +180,8 @@ fromDot str = fmap simplify $ do
       put $ D2GState vmap' fn mn
     
     go (Dot.Graph _ _ _ ss) = go' ss
-    go' []     = return ()
-    go' (s:ss) = goStmt s >> go' ss
+    go' = foldr ((>>) . goStmt) (return ()) 
+
 
     goStmt (Dot.NodeStatement (Dot.NodeID n _) attrs) =
       storeNode n (maybe False isMarked $ getLabel attrs) 
@@ -195,13 +196,12 @@ fromDot str = fmap simplify $ do
     getNodes (Dot.OfNode (Dot.NodeID n _)) = return [n]
     getNodes _                         = fail   "Subgraphs are not supported"
 
-    goEdge l n []     = return () 
-    goEdge l n (e:es) = 
-      procEdge l n e >> goEdge l n es
+    goEdge l n = foldr ((>>) . procEdge l n) (return ()) 
+
 
     procEdge l n (Dot.DirectedEdge e) = do 
       ns <- getNodes e
-      mapM_ (\m -> storeEdge n l m) ns
+      mapM_ (storeEdge n l) ns
     procEdge l n (Dot.UnDirectedEdge e) = do 
       ns <- getNodes e
       mapM_ (\m -> storeEdge n l m >> storeEdge m l n) ns 
@@ -255,7 +255,7 @@ eliminateEps (Graph r vec) =
 
 reduce :: Graph a -> Graph a
 reduce (Graph r vec) = 
-  let s = reachable [r] (IS.empty)
+  let s = reachable [r] IS.empty
   in Graph r $ IM.filterWithKey (\k x -> IS.member k s) vec
   where
     reachable [] proced = proced
@@ -263,7 +263,7 @@ reduce (Graph r vec) =
       if IS.member q proced then
         reachable qs proced
       else
-        let ws = map dst $ maybe [] id $ IM.lookup q vec
+        let ws = map dst $ fromMaybe [] $ IM.lookup q vec
         in reachable (ws++qs) (IS.insert q proced)
 
     dst (LabTo _ d) = d

@@ -56,9 +56,9 @@ MaybeID :: { Maybe ID }
   |        { Nothing }
 
 ID :: { ID }
-  : float   { IDFloat  $ fromFloat $1 }
-  | integer { IDInt    $ fromInt   $1 }
-  | string  { IDString $ fromString $1 }
+  : float   { FloatID  $ fromFloat $1 }
+  | integer { IntID    $ fromInt   $1 }
+  | string  { StringID $ fromString $1 }
   
 Statements :: { [Statement] }
   : Statement StatementSep  Statements { $1 : $3 }
@@ -158,9 +158,9 @@ toCompass "c"  = C
 toCompass _    = O
 
 testCompass :: ID -> Port
-testCompass (IDString s) =
+testCompass (StringID s) =
   case toCompass s of
-    O -> PortI (IDString s) Nothing
+    O -> PortI (StringID s) Nothing
     c -> PortC c
 testCompass x = PortI x Nothing 
 
