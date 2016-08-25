@@ -1,5 +1,7 @@
 module Language.FUnCAL.DotSyntax where
 
+import Control.DeepSeq 
+
 data Graph = Graph Bool GraphType (Maybe ID) [Statement]
 
 data GraphType = Directed | UnDirected
@@ -8,7 +10,14 @@ data ID        = StringID String
                | IntID    Integer
                | FloatID  Double
                | HTMLID   String
-               deriving (Eq, Ord)
+               deriving (Eq, Ord, Show)
+
+
+instance NFData ID where
+  rnf (StringID s) = rnf s
+  rnf (IntID i)    = rnf i
+  rnf (FloatID f)  = rnf f
+  rnf (HTMLID h)   = rnf h
 
 data Statement
   = NodeStatement NodeID  [Attribute]

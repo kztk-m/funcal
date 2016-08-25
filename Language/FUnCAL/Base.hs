@@ -642,20 +642,6 @@ asTerm v = do
   (es,r)  <- go v memo []
   return $ Repl r es 
     where
-      -- newNode counter =
-      --     do { i <- readRef counter 
-      --        ; writeRef counter (i+1) 
-      --        ; return $ LInt i }
-      -- goRef n r counter memo avs aes = do { v <- readRefUpdate r
-      --                                     ; go n v counter memo avs aes }
-      -- memoize u memo avs aes n g =
-      --     do { tb <- readRef memo 
-      --        ; case IM.lookup u tb of 
-      --            Just n  -> return (avs, aes, n, False) 
-      --            Nothing -> -- trace (show tb) $ 
-      --                do { writeRef memo (IM.insert u n tb)
-      --                   ; (vs,es,r,b) <- g 
-      --                   ; return $ if b then (vs,es,r,b) else (n:vs,es,r,True)}}
       goLoc loc memo aes = do {
         ; let key = locID loc
         ; tb <- readRef memo
@@ -685,7 +671,7 @@ asTerm v = do
                   return (es1,r1:rs)
                 h (x:xs) es rs = do 
                   (es1,r1)  <- go x memo es
-                  (es2,rs') <- h  xs es rs 
+                  (es2,rs') <- h  xs es1 rs 
                   return (es2, r1:rs')
             in do (es,roots) <- h xs aes [] 
                   return (es, TUnions roots)
@@ -714,7 +700,7 @@ fromGraph graph' = do
               Just [] -> return GEmp 
               Just us -> do
                 loc <- newLoc (Evaluated GEmp)
-                writeRef memo (IM.insert n (GRef loc) tb)
+                writeRef memo $! (IM.insert n (GRef loc) tb)
                 writeLoc loc $ Suspended $ do 
                   vs <- mapM (\(LabTo a u) -> do
                                  r <- go u memo 

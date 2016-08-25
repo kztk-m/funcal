@@ -23,19 +23,21 @@ instance NFData Label where
     rnf (LInt i)    = rnf i
     rnf (LBool l)   = rnf l
 
-speedTest :: NFData a => a -> IO Double
-speedTest f =
+speedTest :: NFData a => IO a -> IO Double
+speedTest m =
   do startTime <- getCPUTime
+     f <- m 
      print $ rnf f
      endTime <- getCPUTime
      let elapsed = fromIntegral (endTime - startTime) / 10^9
      putStrLn $ "# Elapsed: " ++ show elapsed ++ " ms"
      return elapsed
 
-speedTests :: NFData a => (b -> a) -> [b] -> IO Double
+speedTests :: NFData a => (b -> IO a) -> [b] -> IO Double
 speedTests f bs =
     do startTime <- getCPUTime
-       print $ rnf [ f i | i <- bs ]
+       fs <- mapM f bs 
+       print $ rnf fs
        endTime <- getCPUTime
        let elapsed = fromIntegral (endTime - startTime) / 10^9
        putStrLn $ "# Total:   " ++ show elapsed ++ " ms"

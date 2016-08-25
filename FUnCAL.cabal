@@ -8,7 +8,7 @@ synopsis:            UnCAL as Functional Programs
 license:             BSD3
 license-file:        LICENSE
 author:              Kazutaka Matsuda
-maintainer:          kztk@is.s.u-tokyo.ac.jp
+maintainer:          kztk@ecei.tohoku.ac.jp
 -- copyright:           
 category:            Language
 build-type:          Simple
@@ -33,10 +33,10 @@ library
     cpp-options: -D__DEBUG__
 
 
-executable readdot 
-    main-is:       Benchmarks/ReadDot.hs
-    ghc-options:   -O2 
-                   -fprof-auto "-with-rtsopts=-p -s -h"
+-- executable readdot 
+--     main-is:       Benchmarks/ReadDot.hs
+--     ghc-options:   -O2 
+--                    -fprof-auto "-with-rtsopts=-p -s -h"
 
-    build-depends: FUnCAL, time, base, containers, pretty, mtl, deepseq, array
-    other-modules: Language.FUnCAL.DotParser, Language.FUnCAL.DotLexer
+--     build-depends: FUnCAL, time, base, containers, pretty, mtl, deepseq, array
+--     other-modules: Language.FUnCAL.DotParser, Language.FUnCAL.DotLexer
