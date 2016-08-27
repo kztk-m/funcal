@@ -231,7 +231,7 @@ data Loc m a = Loc {-# UNPACK #-} !Int !(MemoRef m a)
 locID :: Loc m a -> Int
 locID (Loc i _) = i 
              
-data Thunk m a = Suspended (m a)
+data Thunk m a = Suspended !(m a)
                | Evaluated !a 
 
 data G m a = GEmp 
@@ -352,10 +352,15 @@ instance Memoizable m => Monoid (m (G m a)) where
 -- | Edge-set union 
 {-# INLINABLE[1] unionG #-}
 unionG :: Memoizable m => G m a -> G m a -> m (G m a)
-unionG x y = GRef <$> newLoc (Evaluated $ GUnion x y)
+unionG x y = GRef <$> newLoc (Evaluated $ gunion x y)
+
+{-# INLINABLE gunion #-}
+gunion GEmp y = y
+gunion x GEmp = x
+gunion x y    = GUnion x y 
 
 unionGUS :: Memoizable m => G m a -> G m a -> m (G m a)
-unionGUS x y = return $ GUnion x y 
+unionGUS x y = return $ gunion x y 
 
 
 -- | List-version of `unionG`
@@ -433,7 +438,7 @@ readLocUpdate loc = go loc S.empty
           GRef loc' -> do 
             v <- go loc' $! S.insert (locID loc) proced
             writeLoc loc (Evaluated v)
-            return v 
+            return v
           gg -> do 
             when b $ writeLoc loc (Evaluated gg)
             return gg
@@ -587,15 +592,15 @@ toGraph v = removeDup <$> do
 data TermRepl a = TEmp
                 | TCons a (TermRepl a)
                 | TUnion  (TermRepl a) (TermRepl a)
-                | TLoc    LInt 
+                | TLoc    LocInt 
 
-type HeapRepl a = [(LInt, TermRepl a)]                  
+type HeapRepl a = [(LocInt, TermRepl a)]                  
                   
-newtype LInt = LInt Int 
+newtype LocInt = LocInt Int 
 
-instance Show LInt where
-  show (LInt 0) = "NULL"
-  show (LInt x) = "@" ++ show x 
+instance Show LocInt where
+  show (LocInt 0) = "NULL"
+  show (LocInt x) = "@" ++ show x 
 
 data Repl a = Repl (TermRepl a) (HeapRepl a)
 
@@ -629,12 +634,12 @@ asTerm v = do
         ; let key = locID loc
         ; tb <- readRef memo
         ; if IS.member key tb then 
-            return (aes, TLoc (LInt key))
+            return (aes, TLoc (LocInt key))
           else do 
             writeRef memo $! IS.insert key tb
             v <- readLocUpdate loc
             (es, r) <- go v memo aes
-            return ((LInt key, r):es, TLoc (LInt key))
+            return ((LocInt key, r):es, TLoc (LocInt key))
         }
       
       go v memo aes = 

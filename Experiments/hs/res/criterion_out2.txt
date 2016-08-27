@@ -1,0 +1,48 @@
+Read graph: (42,45) from ../uncal/db/customers_.dot
+Read graph: (70,73) from ../uncal/db/class6.dot
+Read graph: (58,58) from ../uncal/db/PIM_db1.dot
+Read graph: (30000,29999) from ../uncal/db/aseq30000.dot
+Read graph: (40000,80000) from ../uncal/db/lat200.dot
+Read graph: (201,40200) from ../uncal/db/p200.dot
+benchmarking C2O
+time                 1.424 ms   (1.411 ms .. 1.439 ms)
+                     0.999 R²   (0.999 R² .. 0.999 R²)
+mean                 1.408 ms   (1.391 ms .. 1.422 ms)
+std dev              51.47 μs   (39.77 μs .. 67.94 μs)
+variance introduced by outliers: 24% (moderately inflated)
+
+benchmarking Class2RDB
+time                 1.848 ms   (1.831 ms .. 1.866 ms)
+                     0.999 R²   (0.998 R² .. 1.000 R²)
+mean                 1.861 ms   (1.847 ms .. 1.883 ms)
+std dev              57.61 μs   (42.87 μs .. 82.51 μs)
+variance introduced by outliers: 18% (moderately inflated)
+
+benchmarking PIM2PSM
+time                 1.999 ms   (1.969 ms .. 2.022 ms)
+                     0.998 R²   (0.996 R² .. 0.999 R²)
+mean                 1.986 ms   (1.956 ms .. 2.020 ms)
+std dev              109.0 μs   (83.32 μs .. 162.7 μs)
+variance introduced by outliers: 39% (moderately inflated)
+
+benchmarking S30k
+time                 447.8 ms   (272.7 ms .. 566.7 ms)
+                     0.983 R²   (0.942 R² .. 1.000 R²)
+mean                 459.4 ms   (435.9 ms .. 477.6 ms)
+std dev              27.93 ms   (0.0 s .. 31.41 ms)
+variance introduced by outliers: 19% (moderately inflated)
+
+benchmarking M200
+time                 1.660 s    (1.616 s .. 1.758 s)
+                     1.000 R²   (0.999 R² .. 1.000 R²)
+mean                 1.587 s    (1.560 s .. 1.623 s)
+std dev              32.72 ms   (0.0 s .. 36.78 ms)
+variance introduced by outliers: 19% (moderately inflated)
+
+benchmarking c200
+time                 1.018 s    (987.1 ms .. 1.047 s)
+                     1.000 R²   (1.000 R² .. 1.000 R²)
+mean                 984.8 ms   (967.8 ms .. 993.6 ms)
+std dev              14.73 ms   (0.0 s .. 15.22 ms)
+variance introduced by outliers: 19% (moderately inflated)
+

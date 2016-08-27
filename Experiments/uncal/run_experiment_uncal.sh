@@ -3,12 +3,12 @@
 UNCALCMD="/Users/kztk/ground_tram/bin/uncalcmd -t"
 UNCALOPT="-oa -rw -lu -le"
 
-if [ $# -le 1 ]; then 
+if [ $# -lt 1 ]; then 
     echo "Needs an argument."
     exit 1
 fi 
 
-if [ $2 = -rec ]; then 
+if [ "$2" = "-rec" ]; then 
     echo "Set -rec (instead of bulk semantics)"    
     UNCALOPT="-rec $UNCALOPT"
 fi 

@@ -5,24 +5,6 @@ import System.IO
 
 import Control.DeepSeq
 
-data Label = LConst  String
-           | LString String
-           | LInt    Int
-           | LBool   Bool
-             deriving (Eq,Ord)
-
-instance Show Label where
-    show (LConst s)  = s
-    show (LString s) = show s
-    show (LInt i)    = show i
-    show (LBool l)   = show l
-
-instance NFData Label where
-    rnf (LConst s)  = rnf s
-    rnf (LString s) = rnf s
-    rnf (LInt i)    = rnf i
-    rnf (LBool l)   = rnf l
-
 speedTest :: NFData a => IO a -> IO Double
 speedTest m =
   do startTime <- getCPUTime

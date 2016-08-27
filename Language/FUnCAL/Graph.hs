@@ -2,7 +2,7 @@
 
 {- | Rooted, edge-labeled, graphs with epsilon edges. -}
 module Language.FUnCAL.Graph (
-  Edge(..), Graph(..), uncalString, dotString,
+  Edge(..), Graph(..), uncalString, dotString, UnCALLabel(..), 
   fromDot, fromDotFile, simplify, eliminateEps, reduce, removeDup,
   vertexSize, edgeSize, Dot.ID(..) 
 
@@ -31,6 +31,30 @@ import qualified Language.FUnCAL.DotSyntax as Dot
 import System.IO (readFile)
 
 import Text.PrettyPrint.HughesPJ
+
+data UnCALLabel
+  = LConst  !String
+  | LString !String
+  | LInt    !Int
+  | LFloat  !Double 
+  | LBool   !Bool
+             deriving (Eq,Ord)
+
+instance Show UnCALLabel where
+    show (LConst s)    = s
+    show (LString s)   = show s
+    show (LInt i)      = show i
+    show (LFloat f)    = show f 
+    show (LBool True)  = "true"
+    show (LBool False) = "false"
+
+instance NFData UnCALLabel where
+    rnf (LConst s)  = rnf s
+    rnf (LString s) = rnf s
+    rnf (LInt i)    = rnf i
+    rnf (LFloat f)  = rnf f 
+    rnf (LBool l)   = rnf l
+
 
 data Edge a = EpsTo   !Int 
             | LabTo a !Int 
@@ -112,16 +136,16 @@ dotString (Graph r vec) =
                | (v,es) <- IM.toList vec, LabTo l u <- es ]
 
 
-data D2GState = D2GState !(M.Map Dot.ID [(Maybe Dot.ID, Dot.ID)]) !(Maybe Dot.ID) !(Maybe Dot.ID)
+data D2GState = D2GState !(M.Map Dot.ID [(Maybe UnCALLabel, Dot.ID)]) !(Maybe Dot.ID) !(Maybe Dot.ID)
 
-fromDotFile :: String -> IO (Graph Dot.ID)
+fromDotFile :: String -> IO (Graph UnCALLabel)
 fromDotFile filepath =
     either fail return . fromDot =<< readFile filepath 
   
    
 -- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
 
-fromDot :: String -> Either String (Graph Dot.ID)
+fromDot :: String -> Either String (Graph UnCALLabel)
 fromDot str = fmap (reduce . removeDup) $ do
   dot  <- Dot.parseDot str
   D2GState vmap firstNode_ markedNode_ <- execStateT (go dot) (D2GState M.empty Nothing Nothing)
@@ -151,6 +175,7 @@ fromDot str = fmap (reduce . removeDup) $ do
     isMarked (Dot.StringID s) = "{&}" `isPrefixOf` s
     isMarked _                = False
 
+
     storeNode :: Dot.ID -> Bool ->
                  StateT D2GState (Either String) ()
     storeNode n b = do 
@@ -166,7 +191,7 @@ fromDot str = fmap (reduce . removeDup) $ do
       storeNode n False
       storeNode m False 
       D2GState vmap fn mn <- get
-      let vmap' = M.insertWith (++) n [(l,m)] vmap 
+      let vmap' = M.insertWith (++) n [(fmap toUnCALLabel l,m)] vmap 
       put $ D2GState vmap' fn mn
     
     go (Dot.Graph _ _ _ ss) = mapM_ goStmt ss
@@ -192,10 +217,17 @@ fromDot str = fmap (reduce . removeDup) $ do
       mapM_ (\m -> storeEdge n l m >> storeEdge m l n) ms
       
       
+toUnCALLabel :: Dot.ID -> UnCALLabel
+toUnCALLabel (Dot.StringID "true")  = LBool True
+toUnCALLabel (Dot.StringID "false") = LBool False
+toUnCALLabel (Dot.StringID s@('"':_:_)) | last s == '"' = LString (read s)
+toUnCALLabel (Dot.StringID s)       = LConst s
+toUnCALLabel (Dot.IntID i)          = LInt (fromIntegral i)
+toUnCALLabel (Dot.FloatID f)        = LFloat f 
+
   
   
-  
-  
+   
 
       
 -- | Applies `elminateEps` and `reduce` in this order. 

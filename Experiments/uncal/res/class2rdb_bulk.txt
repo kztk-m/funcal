@@ -1,0 +1,44 @@
+--- 1 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000940 CPU seconds
+--- 1 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.002248 CPU seconds
+--- 2 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.001282 CPU seconds
+--- 3 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000746 CPU seconds
+--- 4 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000787 CPU seconds
+--- 5 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000749 CPU seconds
+--- 6 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000748 CPU seconds
+--- 7 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000820 CPU seconds
+--- 8 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000958 CPU seconds
+--- 9 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000806 CPU seconds
+--- 10 --------------
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000875 CPU seconds

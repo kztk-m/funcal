@@ -1,0 +1,30 @@
+--- 1 --------------
+Set -rec (instead of bulk semantics)
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000025 CPU seconds
+Evaluation took 1.706843 CPU seconds
+--- 2 --------------
+Set -rec (instead of bulk semantics)
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000027 CPU seconds
+Evaluation took 1.748956 CPU seconds
+--- 3 --------------
+Set -rec (instead of bulk semantics)
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000023 CPU seconds
+Evaluation took 1.730148 CPU seconds
+--- 4 --------------
+Set -rec (instead of bulk semantics)
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000025 CPU seconds
+Evaluation took 1.708530 CPU seconds
+--- 5 --------------
+Set -rec (instead of bulk semantics)
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000026 CPU seconds
+Evaluation took 1.717933 CPU seconds
