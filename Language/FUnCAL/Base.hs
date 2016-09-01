@@ -3,18 +3,16 @@
              NoMonomorphismRestriction, IncoherentInstances, CPP  #-}
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT
-                            , MemoStable, runMemoStable
                             , MemoST, runMemoST 
                             , G, Memoizable
                             , end, consG, (<:>), unionG, unionsG
                             , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
-                            , toGraph, toGraph', asTerm, Repl, fromGraph
+                            , toGraph, asTerm, Repl, fromGraph
                             , isEmptyG ) where 
 
 import Data.IORef 
 -- import Data.Unique 
 
-import qualified Data.Map as M
 import qualified Data.Set as S
 
 import qualified Data.IntMap as IM
@@ -24,26 +22,29 @@ import Control.Monad
 import Control.Monad.Identity 
 import Control.Monad.Writer 
 
-import Data.Coerce 
+import Data.Coerce
 
 import System.IO.Unsafe 
-
-import Language.FUnCAL.Graph
 
 #ifdef __DEBUG__
 import Debug.Trace 
 #endif
 
-import Control.Arrow (first)
 import Control.Monad.ST (ST, runST)
-import Data.List (transpose) 
+import Data.List (foldl') 
 import Data.STRef (STRef, modifySTRef', newSTRef, readSTRef, writeSTRef)
+
+import Language.FUnCAL.Graph
+import Language.FUnCAL.Shaped as Sh
+
+import Data.Vector (Vector)
+
 
 debug :: String -> a -> a 
 #ifdef __DEBUG__
 debug = trace
 #else
-debug s = id
+debug _ = id
 #endif 
 
 
@@ -84,6 +85,9 @@ trans (Memo x) =
 --   See <https://bitbucket.org/kztk/cheap-b18n>
 newtype MemoT m a = MemoT (m (Memo a)) 
 
+unMemoT :: MemoT m a -> m (Memo a)
+unMemoT (MemoT m) = m 
+
 -- | `MemoT` version of `runMemo`
 runMemoT :: Functor m => MemoT m a -> m (IO a)
 runMemoT (MemoT r) = fmap runMemo r 
@@ -95,7 +99,6 @@ instance Monad (MemoT Identity) where
     return x = MemoT $ return $ return x 
     MemoT (Identity x) >>= f = MemoT $ Identity $ 
                                   x >>= ( runIdentity . unMemoT . f )
-        where unMemoT (MemoT x) = x
 
 instance Monad m => Applicative (MemoT m) where
   pure   = return 
@@ -106,7 +109,6 @@ instance Monad m => Monad (MemoT m) where
     return x = MemoT $ return $ return x 
     MemoT x >>= f = 
         MemoT $ join $ fmap (fmap join . trans . fmap (unMemoT . f)) x
-        where unMemoT (MemoT x) = x 
 
 
 -- | A type class for memoized computation 
@@ -116,40 +118,6 @@ class (Monad m, Functor m) => Memoizable m where
   writeRef :: MemoRef m a -> a -> m ()
   readRef  :: MemoRef m a -> m a 
   newUniq  :: m Int 
-
-newtype MemoStable a = MemoStable (IORef Int -> IO a)
-
-instance Functor MemoStable where
-  fmap f (MemoStable k) = MemoStable (\x -> f <$> k x)
-
-instance Applicative MemoStable where
-  pure = return
-  (<*>) = ap
-
-instance Monad MemoStable where
-  return x = MemoStable (\ref -> return x)
-  MemoStable m >>= f = MemoStable $ \ref -> do
-    x <- m ref
-    let MemoStable r = f x in r ref 
-    
-    
-instance Memoizable MemoStable where
-  newtype MemoRef MemoStable a = MSIORef (IORef a)
-  newRef x       = MemoStable $ \uref -> coerce $ newIORef x 
-
-  writeRef ref !x = MemoStable $ \uref -> do
-    writeIORef (coerce ref) x
-    return ()
-
-  readRef ref    = MemoStable $ \uref -> readIORef (coerce ref)
-
-  newUniq        = MemoStable $ \uref -> do
-    i <- atomicModifyIORef' uref $ \x -> let z = x+1 in (z,z)
-    i `seq` return i
-  
-
-runMemoStable :: MemoStable a -> IO a
-runMemoStable (MemoStable f) = newIORef 0 >>= f 
 
 newtype MemoST s a = MemoST (STRef s Int -> ST s a)
 
@@ -168,13 +136,13 @@ instance Monad (MemoST s) where
 
 instance Memoizable (MemoST s)  where
   newtype MemoRef (MemoST s) a = MemoSTRef (STRef s a)
-  newRef x       = MemoST $ \uref -> coerce $ newSTRef x 
+  newRef x       = MemoST $ \_ -> coerce $ newSTRef x 
 
-  writeRef ref !x = MemoST $ \uref -> do
+  writeRef ref !x = MemoST $ \_ -> do
     writeSTRef (coerce ref) x
     return ()
 
-  readRef ref    = MemoST $ \uref -> readSTRef (coerce ref)
+  readRef ref    = MemoST $ \_ -> readSTRef (coerce ref)
 
   newUniq        = MemoST $ \uref -> do
     modifySTRef' uref (+1)
@@ -214,7 +182,7 @@ myuniqRef = unsafePerformIO $ newIORef 0
 
 myNewUnique :: IO Int 
 myNewUnique = do
-  r <- atomicModifyIORef' myuniqRef $ \x -> let z = x+1 in (z,z)
+  r <- atomicModifyIORef' myuniqRef $ \x -> let !z = x+1 in (z,z)
   r `seq` return r  
 
 
@@ -227,6 +195,9 @@ instance (Monad m, Functor m) => Memoizable (MemoT m) where
   newUniq      = MemoT $ return newUniq 
 
 data Loc m a = Loc {-# UNPACK #-} !Int !(MemoRef m a) 
+
+instance Show (Loc m a) where
+  show l = "@" ++ show (locID l)
 
 locID :: Loc m a -> Int
 locID (Loc i _) = i 
@@ -241,21 +212,34 @@ data G m a = GEmp
            | GRef     !(Loc m (Thunk m (G m a)))
 
 
+
 {-# INLINE newLoc #-}
 newLoc :: Memoizable m => a -> m (Loc m a)
-newLoc a = do
+newLoc !a = do
   r <- newRef a
   u <- newUniq
   return $ Loc u r
 
 {-# INLINE readLoc #-}
 readLoc :: Memoizable m => Loc m a -> m a
-readLoc (Loc _ r) = 
-  readRef r
+readLoc (Loc _ r) = readRef r
 
 {-# INLINE writeLoc #-}
 writeLoc :: Memoizable m => Loc m a -> a -> m ()
-writeLoc (Loc u r) = writeRef r 
+writeLoc (Loc _ r) = (writeRef r $!)
+
+-- Usual lazy evaluation 
+{-# INLINE resolveLoc #-}
+resolveLoc :: Memoizable m => Loc m (Thunk m a) -> m a
+resolveLoc (Loc _ r) = do
+  th <- readRef r
+  case th of
+    Evaluated v -> return v
+    Suspended m   -> do
+      v <- m
+      writeRef r $! Evaluated v
+      return v 
+          
 
 class Dump a where
   dump :: a -> IO ()
@@ -276,11 +260,6 @@ instance Show a => Dump (G IO a) where
     e <- asTerm x
     print e
 
-instance Show a => Dump (G MemoStable a) where
-  dump x = do
-    e <- runMemoStable $ asTerm x
-    print e    
-
 instance Show a => Show (Memo a) where 
     show x = show $ unsafePerformIO $ runMemo x 
 
@@ -290,10 +269,6 @@ instance Show a => Show (G Memo a) where
 
 instance Show a => Show (G IO a) where
   show x = show $ unsafePerformIO $ asTerm x 
-  showList x s = unlines (map show x) ++ s 
-
-instance Show a => Show (MemoStable (G MemoStable a)) where
-  show x = show $ unsafePerformIO $ runMemoStable $ asTerm =<< x
   showList x s = unlines (map show x) ++ s 
 
 {-# INLINABLE empG #-}
@@ -317,10 +292,10 @@ consGUS a x = return $ GCons a x
 
 
 {-# RULES
-"consG/consG"     forall a b x. consG a x >>= consG   b = consGUS a x >>= consG b
-"consGUS/consG"    forall a b x. consG a x >>= consGUS b = consGUS a x >>= consGUS b
-"consG/unionG"    forall a x y. unionG x y >>= consG a  = unionGUS x y >>= consG a
-"consUS/unionG"   forall a x y. unionG x y >>= consGUS a = unionGUS x y >>= consGUS a
+-- "consG/consG"     forall a b x. consG a x >>= consG   b = consGUS a x >>= consG b
+-- "consGUS/consG"    forall a b x. consG a x >>= consGUS b = consGUS a x >>= consGUS b
+-- "consG/unionG"    forall a x y. unionG x y >>= consG a  = unionGUS x y >>= consG a
+-- "consUS/unionG"   forall a x y. unionG x y >>= consGUS a = unionGUS x y >>= consGUS a
 "mconcat1/consG" forall a x. mconcat [consG a x] = consG a x
 "mconcat2/consG" forall a b x y. mconcat [consG a x, consG b y]
                                  = mconcat [consGUS a x, consGUS b y]
@@ -344,10 +319,15 @@ infixr 5 <:>
 
 instance Memoizable m => Monoid (m (G m a)) where
   mempty  = return GEmp
+  {-# INLINABLE mempty #-}
   mappend mx my = do
     x <- mx
     y <- my
-    unionG x y 
+    unionG x y
+  {-# INLINABLE mappend #-}
+
+  mconcat = mconcatUS
+  {-# INLINE[1] mconcat #-}
 
 -- | Edge-set union 
 {-# INLINABLE[1] unionG #-}
@@ -361,6 +341,22 @@ gunion x y    = GUnion x y
 
 unionGUS :: Memoizable m => G m a -> G m a -> m (G m a)
 unionGUS x y = return $ gunion x y 
+
+mconcatUS :: Memoizable m => [m (G m a)] -> m (G m a)
+mconcatUS []  = end
+mconcatUS [x] = x
+mconcatUS xs = do
+  xs' <- sequence xs 
+  GRef <$> newLoc (Evaluated $! foldl' gunion GEmp xs')
+
+  
+
+{-# RULES
+"unionG/unionG1" forall x y z. unionG x y >>= (\w -> unionG w z) = unionGUS x y >>= (\w -> unionG w z)
+"unionG/unionG2" forall x y z. unionG x y >>= unionG z = unionGUS x y >>= unionG z
+"consG/unionG1"  forall a x z. consG a x >>= (\w -> unionG w z) = consGUS a x >>= (\w -> unionG w z)
+"consG/unionG2"  forall a x z. consG a x >>= unionG z = consGUS a x >>= unionG z
+#-}
 
 
 -- | List-version of `unionG`
@@ -383,32 +379,54 @@ initValue = GRef <$> newLoc (Evaluated GEmp)
 assignValue :: Memoizable m => G m a -> m (G m a) -> m ()
 assignValue (GRef loc) g = writeLoc loc (Suspended g)
 
+
 -- | Mutual recursive definition of graphs to construct cyclic graphs
-{-# SPECIALIZE gfixG :: Int -> ([G Memo a] -> Memo [G Memo a])
-                        -> Memo [G Memo a] #-}
-{-# SPECIALIZE gfixG :: Int -> ([G IO a] -> IO [G IO a]) -> IO [G IO a] #-}
-{-# SPECIALIZE gfixG :: Int -> ([G (MemoST s) a] -> MemoST s [G (MemoST s) a])
-                        -> MemoST s [G (MemoST s) a] #-}
-gfixG :: Memoizable m => Int -> ([G m a] -> m [G m a])
-                         -> m [G m a]
+{-# SPECIALIZE
+    gfixG :: Int -> ([G Memo a] -> Memo [G Memo a])
+             -> Memo [G Memo a] #-}
+{-# SPECIALIZE
+    gfixG :: Int -> (Vector (G Memo a) -> Memo (Vector (G Memo a)))
+             -> Memo (Vector (G Memo a)) #-}
+{-# SPECIALIZE
+    gfixG :: Int -> ([G IO a] -> IO [G IO a]) -> IO [G IO a] #-}
+{-# SPECIALIZE
+    gfixG :: Int -> (Vector (G IO a) -> IO (Vector (G IO a)))
+             -> IO (Vector (G IO a)) #-}
+{-# SPECIALIZE
+    gfixG :: Int -> ([G (MemoST s) a] -> MemoST s [G (MemoST s) a])
+             -> MemoST s [G (MemoST s) a] #-}
+{-# SPECIALIZE
+    gfixG :: Int -> (Vector (G (MemoST s) a) -> MemoST s (Vector (G (MemoST s) a)))
+             -> MemoST s (Vector (G (MemoST s) a)) #-}
+gfixG :: (Shaped t, Memoizable m) =>
+         Shape t -> (t (G m a) -> m (t (G m a)))
+         -> m (t (G m a))
 gfixG !n f = do
-  xs <- mapM (const initValue) [1..n]
-  let m = f xs 
-  zipWithM_ assignValue xs $ 
-    map (\i -> do { x <- m ; return $ x !! i }) [0..n-1]
-  return xs
-  
+    xs <- generateM n (const initValue)
+    let m = f xs
+    ref <- newLoc $ Suspended m 
+    imapM_ (\i r -> assignValue r $ do
+               x <- resolveLoc ref
+               return $ index x i) xs 
+    return xs
+
 
 -- | A specialized version of `gfixG`
 {-# SPECIALIZE fixG :: (G Memo a -> Memo (G Memo a))
-                       -> Memo (G Memo a) #-}
+                          -> Memo (G Memo a) #-}
 {-# SPECIALIZE fixG :: (G IO a -> IO (G IO a)) -> IO (G IO a) #-}
 {-# SPECIALIZE fixG :: (G (MemoST s) a -> MemoST s (G (MemoST s) a)) -> MemoST s (G (MemoST s) a) #-}
+{-# INLINE[1] fixG #-}
 fixG :: Memoizable m => (G m a -> m (G m a)) -> m (G m a)
 fixG f = do
   x <- initValue
   assignValue x (f x)
   return x 
+
+{-# RULES 
+"fixG-unionG2" forall e. fixG (\x -> unionG x e) = return e
+"fixG-unionG1" forall e. fixG (\x -> unionG e x) = return e 
+#-}
 
 {-
 call-by-need variable dereference 
@@ -448,53 +466,65 @@ readLocUpdate loc = go loc S.empty
             G Memo a -> Memo [G Memo a]
  #-}
 {-# SPECIALIZE
+  gparaG :: Int -> (a -> G Memo a -> (Vector (G Memo a)) -> Memo (Vector (G Memo a))) ->
+            G Memo a -> Memo (Vector (G Memo a))
+ #-}
+{-# SPECIALIZE
   gparaG :: Int -> (a -> G IO a -> [G IO a] -> IO [G IO a]) ->
             G IO a -> IO [G IO a]
  #-}
 {-# SPECIALIZE
-  gparaG :: Int -> (a -> G (MemoST s) a -> [G (MemoST s) a] -> MemoST s [G (MemoST s) a]) ->
-            G (MemoST s) a -> MemoST s [G (MemoST s) a]
+  gparaG :: Int -> (a -> G IO a -> (Vector (G IO a)) -> IO (Vector (G IO a))) ->
+            G IO a -> IO (Vector (G IO a))
  #-}
-gparaG :: Memoizable m =>
-          Int -> (a -> G m a -> [G m a] -> m [G m a]) ->
-          G m a -> m [G m a]
+{-# SPECIALIZE
+  gparaG :: Int -> (a -> G (MemoST s) a -> (Vector (G (MemoST s) a)) -> MemoST s (Vector (G (MemoST s) a))) ->
+            G (MemoST s) a -> MemoST s (Vector (G (MemoST s) a))
+ #-}
+gparaG :: (Memoizable m, Shaped t) =>
+          Shape t -> (a -> G m a -> t (G m a) -> m (t (G m a))) ->
+          G m a -> m (t (G m a))
 gparaG !n f arg = do
-  memo <- newRef IM.empty
+  !memo <- newRef IM.empty
   go memo arg
     where
       go memo v =
         case v of
-          GEmp      -> mapM (const empG) [1..n]
+          GEmp      ->
+            generateM n (const empG) 
           GCons a x ->
             go memo x >>= f a x
           GUnion x y -> do 
             x' <- go memo x 
             y' <- go memo y 
-            zipWithM unionG x' y'
+            Sh.zipWithM unionG x' y'
           GRef loc -> goLoc memo loc 
 
       goLoc memo loc = do
-        let key = locID loc 
+        let !key = locID loc 
         tb <- readRef memo
         case IM.lookup key tb of
           Just ws ->
             debug ("Lookup succeeds: " ++ show key ++ " -> " ++ showR ws) $
             return ws
           Nothing -> do 
-            ws <- mapM (const initValue) [1..n]
+            ws <- generateM n (const initValue) 
             writeRef memo (IM.insert key ws tb)
             debug ("Inserted entry:  " ++ show key ++ " -> " ++ showR ws) $ return ()
             let resultsM = readLocUpdate loc >>= go memo
-            zipWithM_ assignValue ws $
-              map (\i -> do { rs <- resultsM; return $ rs !! i }) [0..(n-1)]
+            ref <- newLoc (Suspended resultsM)
+            imapM_ (\i r ->
+                     assignValue r $ do 
+                       rs <- resolveLoc ref -- resultsM
+                       return $ index rs i) ws 
+            -- zipWithM_ assignValue ws $
+            --   map (\i -> do { rs <- resultsM; return $ rs !! i }) [0..(n-1)]
             return ws
 
         where
-          showR ws = "[" ++ go ws ++ "]"
+          showR ws = show (toList $ fmap unGRef ws)        
             where
-              go []         = ""
-              go [GRef loc] = show (locID loc)
-              go (GRef loc:ws) = show (locID loc) ++ "," ++ go ws
+              unGRef (GRef loc) = loc 
             
 
 -- | A specialized version of `gparaG1 
@@ -528,13 +558,13 @@ isEmptyG v = do
           else do
             writeRef memo $! IS.insert key tb
             readLocUpdate loc >>= go memo }
-          
--- | A version of `toGraph` to obtain epsilon-free graphs 
-{-# SPECIALIZE toGraph' :: Ord a => G Memo a -> Memo (Graph a) #-}
-{-# SPECIALIZE toGraph' :: Ord a => G IO a -> IO (Graph a) #-}
-{-# SPECIALIZE toGraph' :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
-toGraph' :: (Memoizable m, Ord a) => G m a -> m (Graph a)
-toGraph' m = reduce . removeDup <$> toGraph m
+
+-- -- | A version of `toGraph` to obtain epsilon-free graphs 
+-- {-# SPECIALIZE toGraph' :: Ord a => G Memo a -> Memo (Graph a) #-}
+-- {-# SPECIALIZE toGraph' :: Ord a => G IO a -> IO (Graph a) #-}
+-- {-# SPECIALIZE toGraph' :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
+-- toGraph' :: (Memoizable m, Ord a) => G m a -> m (Graph a)
+-- toGraph' = toGraph 
 
 
 -- | Converts internal repretation `G` to `Graph`. 
@@ -582,7 +612,7 @@ toGraph v = removeDup <$> do
         case IM.lookup key tb of
           Just n  -> return (eMap, n, True)
           Nothing -> do 
-            writeRef memo (IM.insert key n tb)
+            writeRef memo $! IM.insert key n tb
             v <- readLocUpdate loc 
             (eMap, r, b) <- go n v counter memo eMap
             let eMap' = IM.insertWith (++) n [] eMap 

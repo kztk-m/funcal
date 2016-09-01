@@ -44,18 +44,25 @@ qBench msg input query n = do
 
 tests :: IO () 
 tests = do
-  c2o_db       <- readFromDot "../uncal/db/customers_.dot"
-  class2rdb_db <- readFromDot "../uncal/db/class6.dot"
-  pim2psm_db   <- readFromDot "../uncal/db/PIM_db1.dot"
-  aseq_db      <- readFromDot "../uncal/db/aseq30000.dot"
-  alat_db      <- readFromDot "../uncal/db/lat200.dot"
-  complete_db  <- readFromDot "../uncal/db/p200.dot"
+  c2o_db       <- readFromDot "../db/customers_.dot"
+  class2rdb_db <- readFromDot "../db/class6.dot"
+  pim2psm_db   <- readFromDot "../db/PIM_db1.dot"
+  aseq_db      <- readFromDot "../db/aseq30000.dot"
+  alat_db      <- readFromDot "../db/lat200.dot"
+  complete_db  <- readFromDot "../db/p200.dot"
+  c2o_big_db   <- readFromDot "../db/customers_big.dot"
+  c2o_big2_db  <- readFromDot "../db/customers_big_2000.dot"  
+  c2o_big4_db  <- readFromDot "../db/customers_big_4000.dot"  
+
   evaluate =<< evalAll c2o_db
   evaluate =<< evalAll class2rdb_db
   evaluate =<< evalAll pim2psm_db 
   evaluate =<< evalAll aseq_db
   evaluate =<< evalAll alat_db
   evaluate =<< evalAll complete_db 
+  evaluate =<< evalAll c2o_big_db
+  evaluate =<< evalAll c2o_big2_db
+  evaluate =<< evalAll c2o_big4_db 
 
   defaultMain [
     bench "C2O"       $ nfIO $ grun C2O.q       c2o_db, 
@@ -63,7 +70,11 @@ tests = do
     bench "PIM2PSM"   $ nfIO $ grun PIM2PSM.q   pim2psm_db,
     bench "S30k"      $ nfIO $ grun a2d_xc      aseq_db,
     bench "M200"      $ nfIO $ grun a2d_xc      alat_db,
-    bench "c200"      $ nfIO $ grun a2d_xc      complete_db ]
+    bench "c200"      $ nfIO $ grun a2d_xc      complete_db,
+    bench "C2O_1k"    $ nfIO $ grun C2O.q       c2o_big_db, 
+    bench "C2O_2k"    $ nfIO $ grun C2O.q       c2o_big2_db,
+    bench "C2O_4k"    $ nfIO $ grun C2O.q       c2o_big4_db
+    ]
   where
     grun f g = evalAll =<< f (return g)
 
