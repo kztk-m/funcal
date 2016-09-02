@@ -71,6 +71,7 @@ import Syntax
 
 
 %%
+
 Exp :: { IExp SourceRange }
 Exp : "{" "}"         { Info (m $1 $2) $ EEmp  }
     | "{" Edges "}"   {  foldr1 (\x y -> Info (m x y) $ EUni x y) $2 }

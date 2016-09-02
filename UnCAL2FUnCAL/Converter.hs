@@ -21,20 +21,28 @@ instance Show Ty where
         "_"
 
 
+defaultM :: Name
 defaultM = MName "&"
+
+dM :: S.Set Name
 dM = S.singleton defaultM 
 
 tyinfo :: IExp (a,Ty) -> Ty 
 tyinfo = snd . info 
+
+tyerror :: (Show a2, Show a1) => a1 -> a2 -> a
 tyerror x e = error $ "Type Error @ " ++ show x ++ " " ++ show e 
 
 
+extend :: Name -> Name -> Name
 extend (MName "&") x  = x 
 extend x  (MName "&") = x 
 extend (MName x) (MName y) = MName $ x ++ y 
 
+extends :: S.Set Name -> S.Set Name -> S.Set Name
 extends xs ys = S.fromList [ extend x y | x <- S.toList xs, y <- S.toList ys ]
 
+initEnv :: [(Name, Ty)]
 initEnv = [(Name "$db", TyGraph dM S.empty) ]
 
 infer :: Show a => [(Name,Ty)] -> IExp a -> IExp (a, Ty) 
@@ -179,33 +187,56 @@ instance Show FTy where
           goP x = go x 
 
 infixr 3 --> 
+(-->) :: FTy -> FTy -> FTy
 (-->) = FTyArr 
 
                    
+convertT :: Ty -> FTy
 convertT (TyGraph xs ys) = FTyArr (FTyGraph (S.size ys)) (FTyGraph (S.size xs))
 convertT (TyOther b)     = FTyOther b
                               
-graphTypes n = FTyGraph n 
+graphTypes :: Int -> FTy
+graphTypes = FTyGraph 
 
+gT0 :: FTy
 gT0 = graphTypes 0 
+
+gT1 :: FTy
 gT1 = graphTypes 1 
 
+iFAbs :: a -> Name -> IFExp a1 -> Info (FExp a1) a
 iFAbs i n  e   = Info i (FAbs n e)
+
+iFApp :: Info (FExp FTy) FTy -> IFExp FTy -> Info (FExp FTy) FTy
 iFApp e1 e2    = case info e1 of 
                    FTyArr _ i -> Info i (FApp e1 e2) 
 --                    FTyGraph _ -> e1 -- not essential solution 
                    _  -> error $ "Error: " ++ show e1 ++ "\n" ++ show e2
+
+iFCons :: IFExp a -> IFExp a -> Info (FExp a) FTy
 iFCons e1 e2   = Info (graphTypes 1) $ FCons e1 e2 
+
+iFVar :: a -> Name -> Info (FExp a1) a
 iFVar i n      = Info i (FVar n)
+
+iFTup :: [IFExp a] -> Info (FExp a) FTy
 iFTup es       = Info (graphTypes $ length es) (FTup es)
-iFEmp          = Info (graphTypes 1) $ FEmp 
+
+iFEmp :: Info (FExp a) FTy
+iFEmp          = Info (graphTypes 1) FEmp 
+
+iFPrj :: Int -> Int -> Info (FExp a) FTy
 iFPrj n i      = Info (graphTypes n --> graphTypes 1) $ FPrj n i 
+
+iFUni :: IFExp a -> IFExp a -> Info (FExp a) FTy
 iFUni e1 e2    = Info (graphTypes 1) $ FUni e1 e2 
+
+iFIf :: IFExp a -> Info (FExp a) a -> IFExp a -> Info (FExp a) a
 iFIf e1 e2 e3  = Info (info e2) $ FIf e1 e2 e3 
 
 
 
-convert :: IExp (a,Ty) -> IFExp (FTy) 
+convert :: IExp (a,Ty) -> IFExp FTy 
 convert ie = evalState (go ie) 0 
     where 
       newVar = do { i <- get; put (i+1); return $ IName i }
@@ -478,6 +509,7 @@ arrangeP xs1 xs2 xs k1 k2 =
                        
 ----
                 
+freeVars :: IFExp t -> [Name]
 freeVars e = go e [] []
     where
       go (Info _ e) bound r =
@@ -499,14 +531,17 @@ freeVars e = go e [] []
             FNot e1    -> go e1 bound r 
             _          -> r 
 
+doesOccurFree :: Name -> IFExp t -> Bool
 doesOccurFree x e = x `elem` freeVars e
 
+doesOccurOnce :: Name -> IFExp t -> Bool
 doesOccurOnce x e = 
     case filter (==x) $ freeVars e of 
       [_] -> True 
       _   -> False
 
-replace y t e = repl e
+replace :: Name -> Info (FExp a) t -> IFExp a -> IFExp a
+replace y t = repl
     where 
       body (Info _ x) = x 
       repl (Info t x) = Info t (go x)
@@ -531,6 +566,7 @@ replace y t e = repl e
 
 
 
+doesOccurUnderPrj :: Name -> IFExp t -> Bool
 doesOccurUnderPrj y e = go e 
     where
       go (Info _ e) =
@@ -558,6 +594,7 @@ doesOccurUnderPrj y e = go e
 
             x            -> True
 
+replacePrj :: Name -> [Info (FExp a) t1] -> Info (FExp a) a -> Info (FExp a) a
 replacePrj y es e = repl e
     where
       repl (Info i e) = Info i (go e)
@@ -587,7 +624,8 @@ replacePrj y es e = repl e
             x            -> x 
 
 -- simplify :: IFExp a -> IFExp a       
-simplify (Info ty e) = 
+simplify :: IFExp a -> IFExp a
+simplify eorg@(Info ty e) = 
     Info ty $ 
          case e of 
              FEmp -> FEmp 
@@ -603,16 +641,12 @@ simplify (Info ty e) =
              FPrj n i -> FPrj n i 
              FAbsT ns e -> FAbsT ns (simplify e)     
              FAbs n e -> 
-                 case ty of
-                   -- FTyArr (FTyGraph 0) _ ->
-                   --     body (simplify (replace n (Info gT0 (FTup [])) e))
-                   _ -> 
-                       case simplify e of 
-                         Info _ (FApp e' (Info _ (FVar y))) 
-                             | n == y && not (doesOccurFree y e) ->
-                                 body $ simplify e' 
-                         e' -> 
-                             FAbs n e'
+               case simplify e of 
+                 Info _ (FApp e' (Info _ (FVar y))) 
+                   | n == y && not (doesOccurFree y e) ->
+                     body $ simplify e' 
+                 e' -> 
+                   FAbs n e'
              FVar x   -> FVar x 
              FFix i f -> FFix i (simplify f)
              FPara i f -> FPara i (simplify f)
@@ -644,27 +678,28 @@ simplify (Info ty e) =
                  case simplify e1 of 
                    e1'@(Info _ (FAbs n e11))
                        | not (doesOccurFree n e11) ->
-                           body $ e11
+                         body $ e11
                        | doesOccurOnce n e11 ->
-                           body $ simplify $ replace n e2 e11
+                         body $ simplify $ replace n e2 e11
                        | otherwise -> 
                            case simplify e2 of 
                              e2'@(Info _ (FTup es)) -> 
-                                 if doesOccurUnderPrj n e11 then 
-                                     body $ replacePrj n es e11 
+                                 if doesOccurUnderPrj n e11 then
+                                   -- (\x -> ... fst x ... snd y ...) (a,b) ---> ... a ... b ...
+                                   body $ replacePrj n es e11 
                                  else
                                      FApp e1' e2' 
                              e2' -> 
-                                 if simpleEnough e2' then 
-                                     body $ replace n e2' e11
-                                 else 
-                                     FApp e1' e2'
+                               if simpleEnough e2' then 
+                                 body $ replace n e2' e11
+                               else 
+                                 FApp e1' e2'
                    e1'@(Info _ (FAbsT ns e11)) ->
                        case simplify e2 of
-                            e2'@(Info _ (FTup es)) ->
-                                body $ foldr (\(n,e) r -> replace n e r) e11 $ zip ns es
-                            e2'->
-                                FApp e1' e2' 
+                         e2'@(Info _ (FTup es)) ->
+                           body $ foldr (\(n,e) r -> replace n e r) e11 $ zip ns es
+                         e2'->
+                           FApp e1' e2' 
                    -- e1'@(Info (FTyArr (FTyGraph 0) _) (FVar _)) ->
                    --     body $ simplify e1'
                    Info _ (FPrj 1 _) -> 
@@ -681,6 +716,7 @@ simplify (Info ty e) =
       simpleEnough _ = False 
                           
 
+toMonadicFUnCAL :: IFExp FTy -> TargetExp
 toMonadicFUnCAL e = evalState (eraseFun $ go [] e) 0 
   where
     newName = do i <- get
@@ -879,6 +915,7 @@ emitCode e = go 0 e
     
 
           
+ppr :: IFExp FTy -> Doc
 ppr (Info t e) =
     case e of 
       FEmp        -> text "end"
@@ -993,6 +1030,7 @@ ppr (Info t e) =
       tryLift (FTyOther True)  b = b
       tryLift (FTyOther False) b = parens $ text "return" <+> b 
 
+pprP :: Info (FExp FTy) FTy -> Doc
 pprP (x@(Info t e)) =
     case e of 
       FEmp    -> ppr x 
