@@ -1,0 +1,72 @@
+Read graph: (42,45) from ../db/customers_.dot
+Read graph: (70,73) from ../db/class6.dot
+Read graph: (58,58) from ../db/PIM_db1.dot
+Read graph: (30000,29999) from ../db/aseq30000.dot
+Read graph: (40000,80000) from ../db/lat200.dot
+Read graph: (201,40200) from ../db/p200.dot
+Read graph: (23006,45006) from ../db/customers_big.dot
+Read graph: (46006,90006) from ../db/customers_big_2000.dot
+Read graph: (92006,180006) from ../db/customers_big_4000.dot
+benchmarking C2O
+time                 1.362 ms   (1.303 ms .. 1.462 ms)
+                     0.969 R²   (0.948 R² .. 0.991 R²)
+mean                 1.383 ms   (1.338 ms .. 1.460 ms)
+std dev              200.7 μs   (139.2 μs .. 285.8 μs)
+variance introduced by outliers: 84% (severely inflated)
+
+benchmarking Class2RDB
+time                 2.119 ms   (2.011 ms .. 2.203 ms)
+                     0.985 R²   (0.978 R² .. 0.991 R²)
+mean                 2.155 ms   (2.084 ms .. 2.255 ms)
+std dev              280.0 μs   (219.2 μs .. 347.7 μs)
+variance introduced by outliers: 79% (severely inflated)
+
+benchmarking PIM2PSM
+time                 1.817 ms   (1.662 ms .. 1.938 ms)
+                     0.844 R²   (0.702 R² .. 0.941 R²)
+mean                 2.743 ms   (2.524 ms .. 3.045 ms)
+std dev              866.6 μs   (707.9 μs .. 1.247 ms)
+variance introduced by outliers: 96% (severely inflated)
+
+benchmarking S30k
+time                 620.4 ms   (464.6 ms .. 779.8 ms)
+                     0.987 R²   (0.986 R² .. 1.000 R²)
+mean                 500.0 ms   (436.1 ms .. 543.8 ms)
+std dev              65.74 ms   (0.0 s .. 75.83 ms)
+variance introduced by outliers: 24% (moderately inflated)
+
+benchmarking M200
+time                 1.787 s    (1.103 s .. 2.267 s)
+                     0.984 R²   (0.944 R² .. 1.000 R²)
+mean                 1.792 s    (1.649 s .. 1.883 s)
+std dev              136.9 ms   (0.0 s .. 157.6 ms)
+variance introduced by outliers: 21% (moderately inflated)
+
+benchmarking c200
+time                 900.6 ms   (387.1 ms .. 1.324 s)
+                     0.964 R²   (0.870 R² .. 1.000 R²)
+mean                 894.4 ms   (837.1 ms .. 999.6 ms)
+std dev              91.21 ms   (0.0 s .. 93.78 ms)
+variance introduced by outliers: 23% (moderately inflated)
+
+benchmarking C2O_1k
+time                 3.130 s    (2.039 s .. 4.495 s)
+                     0.979 R²   (0.961 R² .. 1.000 R²)
+mean                 3.386 s    (3.192 s .. 3.579 s)
+std dev              330.7 ms   (0.0 s .. 332.8 ms)
+variance introduced by outliers: 22% (moderately inflated)
+
+benchmarking C2O_2k
+time                 6.641 s    (6.356 s .. 6.929 s)
+                     1.000 R²   (0.999 R² .. 1.000 R²)
+mean                 6.424 s    (6.296 s .. 6.494 s)
+std dev              112.5 ms   (0.0 s .. 121.8 ms)
+variance introduced by outliers: 19% (moderately inflated)
+
+benchmarking C2O_4k
+time                 12.09 s    (11.54 s .. 12.49 s)
+                     1.000 R²   (1.000 R² .. 1.000 R²)
+mean                 12.38 s    (12.20 s .. 12.49 s)
+std dev              167.3 ms   (0.0 s .. 189.7 ms)
+variance introduced by outliers: 19% (moderately inflated)
+

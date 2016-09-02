@@ -3,13 +3,14 @@
              NoMonomorphismRestriction, IncoherentInstances, CPP  #-}
 {-# LANGUAGE TypeApplications, ScopedTypeVariables #-}
 
-module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT
-                            , MemoST, runMemoST 
-                            , G, Memoizable
-                            , end, consG, (<:>), unionG, unionsG
-                            , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
-                            , toGraph, asTerm, Repl, fromGraph
-                            , isEmptyG ) where 
+module Language.FUnCAL.Internal
+       ( Memo, MemoT(..), runMemo, runMemoT
+       , MemoST, runMemoST 
+       , G, Memoizable
+       , end, consG, (<:>), unionG, unionsG
+       , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
+       , toGraph, asTerm, Repl, fromGraph
+       , isEmptyG ) where 
 
 import Data.IORef 
 -- import Data.Unique 
@@ -342,9 +343,7 @@ unionGUS x y = return $ gunion x y
 mconcatUS :: Memoizable m => [m (G m a)] -> m (G m a)
 mconcatUS []  = end
 mconcatUS [x] = x
-mconcatUS xs = do
-  xs' <- sequence xs 
-  GRef <$> newLoc (Evaluated $! foldl' gunion GEmp xs')
+mconcatUS xs  = sequence xs >>= unionsG 
 
   
 
@@ -362,11 +361,10 @@ mconcatUS xs = do
 {-# SPECIALIZE unionsG :: [ G IO a ] -> IO (G IO a) #-}
 {-# SPECIALIZE unionsG :: [ G (MemoST s) a ] -> MemoST s (G (MemoST s) a) #-}
 unionsG :: Memoizable m => [ G m a ] -> m (G m a)
-unionsG []     = return GEmp 
-unionsG [x]    = return x
-unionsG (x:xs) = unionG x =<< unionsG xs 
--- unionsG [x,y] = unionG x y 
--- unionsG xs  = GRef <$> newLoc (Evaluated $ GUnions xs)
+unionsG []  = return GEmp 
+unionsG [x] = return x
+unionsG xs  = fmap GRef (newLoc $! (Evaluated $! foldl' gunion GEmp xs))
+
 
 {-# INLINE initValue #-}
 initValue :: Memoizable m => m (G m a)

@@ -1,13 +1,13 @@
 {-# LANGUAGE BangPatterns, NoMonomorphismRestriction #-}
 
 module Language.FUnCAL 
-    ( module Language.FUnCAL.Base
+    ( module Language.FUnCAL.Internal
     , module Language.FUnCAL.Graph
     , gforG, forG, gfoldG, foldG
     )  where 
 
 
-import Language.FUnCAL.Base 
+import Language.FUnCAL.Internal
 import Language.FUnCAL.Graph 
 import Language.FUnCAL.Shaped
 
