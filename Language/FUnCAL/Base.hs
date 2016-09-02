@@ -1,6 +1,7 @@
 {-# LANGUAGE MultiParamTypeClasses, FlexibleInstances,
              UndecidableInstances, BangPatterns, TypeFamilies, RankNTypes, 
              NoMonomorphismRestriction, IncoherentInstances, CPP  #-}
+{-# LANGUAGE TypeApplications, ScopedTypeVariables #-}
 
 module Language.FUnCAL.Base ( Memo, MemoT(..), runMemo, runMemoT
                             , MemoST, runMemoST 
@@ -38,7 +39,7 @@ import Language.FUnCAL.Graph
 import Language.FUnCAL.Shaped as Sh
 
 import Data.Vector (Vector)
-
+import qualified Data.Vector as V 
 
 debug :: String -> a -> a 
 #ifdef __DEBUG__
@@ -208,7 +209,6 @@ data Thunk m a = Suspended !(m a)
 data G m a = GEmp 
            | GCons  a !(G m a)
            | GUnion   !(G m a)   !(G m a)
---           | GUnions  ![G m a]
            | GRef     !(Loc m (Thunk m (G m a)))
 
 
@@ -271,13 +271,9 @@ instance Show a => Show (G IO a) where
   show x = show $ unsafePerformIO $ asTerm x 
   showList x s = unlines (map show x) ++ s 
 
-{-# INLINABLE empG #-}
-empG :: Memoizable m => m (G m a)
-empG = return GEmp 
-
-{-# INLINABLE end #-}
+{-# INLINABLE[1] end #-}
 end :: Memoizable m => m (G m a)
-end = empG 
+end = return GEmp 
 
 {-# INLINE[1] consG #-}
 {-# SPECIALIZE consG :: a -> G Memo a -> Memo (G Memo a) #-}
@@ -305,6 +301,7 @@ consGUS a x = return $ GCons a x
                                       mappend (consGUS a x) y
 "mappend/consG-right" forall b x y. mappend x (consG b y) =
                                       mappend x (consGUS b y)
+"consG/end"           forall a. end >>= consG a = consG a GEmp 
   #-}
 
 
@@ -365,7 +362,7 @@ mconcatUS xs = do
 {-# SPECIALIZE unionsG :: [ G IO a ] -> IO (G IO a) #-}
 {-# SPECIALIZE unionsG :: [ G (MemoST s) a ] -> MemoST s (G (MemoST s) a) #-}
 unionsG :: Memoizable m => [ G m a ] -> m (G m a)
-unionsG []     = empG 
+unionsG []     = return GEmp 
 unionsG [x]    = return x
 unionsG (x:xs) = unionG x =<< unionsG xs 
 -- unionsG [x,y] = unionG x y 
@@ -402,14 +399,13 @@ gfixG :: (Shaped t, Memoizable m) =>
          Shape t -> (t (G m a) -> m (t (G m a)))
          -> m (t (G m a))
 gfixG !n f = do
-    xs <- generateM n (const initValue)
-    let m = f xs
-    ref <- newLoc $ Suspended m 
-    imapM_ (\i r -> assignValue r $ do
-               x <- resolveLoc ref
-               return $ index x i) xs 
-    return xs
-
+  xs <- generateM n (const initValue)
+  let m = f xs
+  ref <- newLoc $ Suspended m 
+  imapM_ (\i r -> assignValue r $ do
+             x <- resolveLoc ref
+             return $ index x i) xs 
+  return xs
 
 -- | A specialized version of `gfixG`
 {-# SPECIALIZE fixG :: (G Memo a -> Memo (G Memo a))
@@ -481,17 +477,18 @@ readLocUpdate loc = go loc S.empty
   gparaG :: Int -> (a -> G (MemoST s) a -> (Vector (G (MemoST s) a)) -> MemoST s (Vector (G (MemoST s) a))) ->
             G (MemoST s) a -> MemoST s (Vector (G (MemoST s) a))
  #-}
+{-# INLINABLE[1] gparaG #-}
 gparaG :: (Memoizable m, Shaped t) =>
           Shape t -> (a -> G m a -> t (G m a) -> m (t (G m a))) ->
           G m a -> m (t (G m a))
-gparaG !n f arg = do
+gparaG !n f = \arg -> do
   !memo <- newRef IM.empty
   go memo arg
-    where
+    where      
       go memo v =
         case v of
           GEmp      ->
-            generateM n (const empG) 
+            generateM n (const end) 
           GCons a x ->
             go memo x >>= f a x
           GUnion x y -> do 
@@ -514,9 +511,9 @@ gparaG !n f arg = do
             let resultsM = readLocUpdate loc >>= go memo
             ref <- newLoc (Suspended resultsM)
             imapM_ (\i r ->
-                     assignValue r $ do 
-                       rs <- resolveLoc ref -- resultsM
-                       return $ index rs i) ws 
+                       assignValue r $ do 
+                         rs <- resolveLoc ref -- resultsM
+                         return $ index rs i) ws 
             -- zipWithM_ assignValue ws $
             --   map (\i -> do { rs <- resultsM; return $ rs !! i }) [0..(n-1)]
             return ws
@@ -530,10 +527,41 @@ gparaG !n f arg = do
 -- | A specialized version of `gparaG1 
 paraG :: Memoizable m => 
          (a -> G m a -> G m a -> m (G m a))
-             -> G m a -> m (G m a)
-paraG f arg = head <$> gparaG 1 (\l g r -> (:[]) <$> f l g (head r)) arg 
+             -> G m a -> m (G m a)         
+-- paraG f arg = head <$> gparaG 1 (\l g r -> (:[]) <$> f l g (head r)) arg 
+paraG f arg = coerce <$> gparaG 1 (\l g  r -> I <$> f l g (coerce r)) arg 
+{-# INLINABLE paraG #-}
 
 
+newtype I a = I { runI :: a }
+
+instance Functor I where
+  fmap f = coerce . f . coerce
+
+instance Foldable I where
+  foldMap f (I a) = f a 
+
+instance Traversable I where
+  traverse f (I a) = fmap I (f a)
+
+instance Shaped I where
+  type Shape I = Int
+  type Index I = Int
+
+  indices _ = [0]
+  size _    = 1
+  shape _   = 1
+  
+  generate _ f = I (f 0)
+  generateM _ f = fmap I (f 0)
+  
+  imap f (I x) = I (f 0 x)
+  imapM_ f (I x) = f 0 x >> return ()
+  
+  zipWith f (I a) (I b) = I (f a b)
+
+  index (I a) _ = a
+  
 -- | Checks if a graph has at least one edge or not.
 {-# SPECIALIZE isEmptyG :: G Memo a -> Memo Bool #-}
 {-# SPECIALIZE isEmptyG :: G IO a -> IO Bool #-}
@@ -572,7 +600,7 @@ isEmptyG v = do
 {-# SPECIALIZE toGraph :: Ord a => G IO a -> IO (Graph a) #-}
 {-# SPECIALIZE toGraph :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
 toGraph :: (Memoizable m, Ord a) => G m a -> m (Graph a)
-toGraph v = removeDup <$> do
+toGraph !v = removeDup <$> do
   memo <- newRef IM.empty
   counter <- newRef 0
   n <- newNode counter 
@@ -582,7 +610,7 @@ toGraph v = removeDup <$> do
       newNode counter = do
         i <- readRef counter
         let j = i+1
-        j `seq` writeRef counter j
+        writeRef counter $! j
         return j
 
       go n v counter memo eMap = 
@@ -706,7 +734,7 @@ fromGraph graph' = do
               Nothing -> return GEmp 
               Just [] -> return GEmp 
               Just us -> do
-                loc <- newLoc (Evaluated GEmp)
+                loc <- newLoc $! Evaluated GEmp
                 writeRef memo $! IM.insert n (GRef loc) tb
                 writeLoc loc $ Suspended $ do 
                   vs <- mapM (\(LabTo a u) -> do
