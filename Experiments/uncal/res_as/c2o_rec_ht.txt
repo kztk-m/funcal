@@ -1,0 +1,40 @@
+--- 1 --------------
+Set -rec (instead of bulk semantics)
+Set -ht
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000133 CPU seconds
+Evaluation took 0.006947 CPU seconds
+--- 2 --------------
+Set -rec (instead of bulk semantics)
+Set -ht
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000136 CPU seconds
+Evaluation took 0.007892 CPU seconds
+--- 3 --------------
+Set -rec (instead of bulk semantics)
+Set -ht
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000150 CPU seconds
+Evaluation took 0.008248 CPU seconds
+--- 4 --------------
+Set -rec (instead of bulk semantics)
+Set -ht
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000163 CPU seconds
+Evaluation took 0.008580 CPU seconds
+--- 5 --------------
+Set -rec (instead of bulk semantics)
+Set -ht
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000134 CPU seconds
+Evaluation took 0.007815 CPU seconds

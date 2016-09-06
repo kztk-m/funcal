@@ -1,0 +1,40 @@
+--- 1 --------------
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002086 CPU seconds
+Evaluation took 7.214041 CPU seconds
+--- 2 --------------
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.001888 CPU seconds
+Evaluation took 6.748547 CPU seconds
+--- 3 --------------
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002251 CPU seconds
+Evaluation took 6.755365 CPU seconds
+--- 4 --------------
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002287 CPU seconds
+Evaluation took 6.708193 CPU seconds
+--- 5 --------------
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.001934 CPU seconds
+Evaluation took 6.721872 CPU seconds

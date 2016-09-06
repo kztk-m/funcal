@@ -1,0 +1,20 @@
+--- 1 --------------
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000027 CPU seconds
+--- 2 --------------
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000022 CPU seconds
+--- 3 --------------
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000024 CPU seconds
+--- 4 --------------
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000025 CPU seconds
+--- 5 --------------
+S30k
+maximum id in DB is 29999
+Rewriting took 0.000024 CPU seconds

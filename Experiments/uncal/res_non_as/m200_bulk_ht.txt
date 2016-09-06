@@ -1,0 +1,30 @@
+--- 1 --------------
+Set -ht
+m200
+maximum id in DB is 39999
+Rewriting took 0.000023 CPU seconds
+Evaluation took 2.044223 CPU seconds
+--- 2 --------------
+Set -ht
+m200
+maximum id in DB is 39999
+Rewriting took 0.000023 CPU seconds
+Evaluation took 2.466712 CPU seconds
+--- 3 --------------
+Set -ht
+m200
+maximum id in DB is 39999
+Rewriting took 0.000032 CPU seconds
+Evaluation took 2.255962 CPU seconds
+--- 4 --------------
+Set -ht
+m200
+maximum id in DB is 39999
+Rewriting took 0.000024 CPU seconds
+Evaluation took 2.362140 CPU seconds
+--- 5 --------------
+Set -ht
+m200
+maximum id in DB is 39999
+Rewriting took 0.000026 CPU seconds
+Evaluation took 2.136234 CPU seconds

@@ -1,0 +1,14 @@
+$ ./run_experiment_uncal.sh -dbd ../db/customers_big.dot -q ./query/c2o_select_demo.uncal -oa -rw -as -cb -ht
+Set -ht
+Direct mode
+maximum id in DB is 45005
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000127 CPU seconds
+Evaluation took 1815.118626 CPU seconds
+-------
+$ ./run_experiment_uncal.sh -dbd ../db/customers_big.dot -q ./query/c2o_select_demo.uncal -oa -rw -as -cb
+Direct mode
+maximum id in DB is 45005
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000118 CPU seconds
+Evaluation took 2039.358483 CPU seconds

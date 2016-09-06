@@ -1,19 +1,34 @@
 #!/bin/sh
 
 UNCALCMD="/Users/kztk/ground_tram/bin/uncalcmd -t"
-UNCALOPT="-oa -rw -lu -le"
+OPTBASE="-oa -rw"
+OPTBIG="-lu -le"
+OPTSMALL=""
 
 if [ $# -lt 1 ]; then 
     echo "Needs an argument."
     exit 1
 fi 
 
-if [ "$2" = "-rec" ]; then 
-    echo "Set -rec (instead of bulk semantics)"    
-    UNCALOPT="-rec $UNCALOPT"
-fi 
+RECMODE=0
+for i in $*; do 
+    if [ "$i" = "-ht" ]; then 
+        echo "Set -ht"
+        OPTBASE="$OPTBASE -ht"        
+    elif [ "$i" = "-rec" ]; then 
+        echo "Set -rec (instead of bulk semantics)"    
+        OPTBASE="$OPTBASE -rec"
+        RECMODE=1
+    fi 
+done
 
-UNCALOPTB="$UNCALOPT -ht"
+if [ $RECMODE -eq 0 ]; then 
+    OPTSMALL="$OPTSMALL -cb"
+fi
+
+UNCALOPT="$OPTBASE $OPTSMALL"
+UNCALOPTB="$OPTBASE $OPTBIG"
+
 
 case $1 in
     pim2psm) 

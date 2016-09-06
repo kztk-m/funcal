@@ -1,0 +1,20 @@
+--- 1 --------------
+C200
+maximum id in DB is 200
+Rewriting took 0.000028 CPU seconds
+--- 2 --------------
+C200
+maximum id in DB is 200
+Rewriting took 0.000040 CPU seconds
+--- 3 --------------
+C200
+maximum id in DB is 200
+Rewriting took 0.000026 CPU seconds
+--- 4 --------------
+C200
+maximum id in DB is 200
+Rewriting took 0.000025 CPU seconds
+--- 5 --------------
+C200
+maximum id in DB is 200
+Rewriting took 0.000026 CPU seconds
