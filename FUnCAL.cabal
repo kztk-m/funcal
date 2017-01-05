@@ -38,6 +38,8 @@ library
   if flag(DEBUG) 
     cpp-options: -D__DEBUG__
 
+  build-tools: alex, happy
+
 
 -- executable readdot 
 --     main-is:       Benchmarks/ReadDot.hs
