@@ -1,0 +1,60 @@
+--- 1 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000171 CPU seconds
+Evaluation took 0.095903 CPU seconds
+--- 2 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000174 CPU seconds
+Evaluation took 0.094904 CPU seconds
+--- 3 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000144 CPU seconds
+Evaluation took 0.096584 CPU seconds
+--- 4 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000145 CPU seconds
+Evaluation took 0.095566 CPU seconds
+--- 5 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000155 CPU seconds
+Evaluation took 0.099193 CPU seconds
+--- 6 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000149 CPU seconds
+Evaluation took 0.095326 CPU seconds
+--- 7 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000157 CPU seconds
+Evaluation took 0.096877 CPU seconds
+--- 8 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000155 CPU seconds
+Evaluation took 0.094693 CPU seconds
+--- 9 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000173 CPU seconds
+Evaluation took 0.098331 CPU seconds
+--- 10 --------------
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000251 CPU seconds
+Evaluation took 0.092035 CPU seconds

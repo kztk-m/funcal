@@ -1,0 +1,70 @@
+--- 1 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000151 CPU seconds
+Evaluation took 0.006147 CPU seconds
+--- 2 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000141 CPU seconds
+Evaluation took 0.004703 CPU seconds
+--- 3 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000149 CPU seconds
+Evaluation took 0.005124 CPU seconds
+--- 4 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000158 CPU seconds
+Evaluation took 0.004737 CPU seconds
+--- 5 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000145 CPU seconds
+Evaluation took 0.006961 CPU seconds
+--- 6 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000151 CPU seconds
+Evaluation took 0.004678 CPU seconds
+--- 7 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000164 CPU seconds
+Evaluation took 0.004917 CPU seconds
+--- 8 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000153 CPU seconds
+Evaluation took 0.004613 CPU seconds
+--- 9 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000157 CPU seconds
+Evaluation took 0.004831 CPU seconds
+--- 10 --------------
+Set -rec (instead of bulk semantics)
+C2O_Sel
+maximum id in DB is 41
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.000149 CPU seconds
+Evaluation took 0.004625 CPU seconds

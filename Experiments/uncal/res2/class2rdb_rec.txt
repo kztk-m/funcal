@@ -1,0 +1,60 @@
+--- 1 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000775 CPU seconds
+Evaluation took 0.063111 CPU seconds
+--- 2 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000730 CPU seconds
+Evaluation took 0.067004 CPU seconds
+--- 3 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000777 CPU seconds
+Evaluation took 0.069735 CPU seconds
+--- 4 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000766 CPU seconds
+Evaluation took 0.070310 CPU seconds
+--- 5 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.001236 CPU seconds
+Evaluation took 0.071313 CPU seconds
+--- 6 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000699 CPU seconds
+Evaluation took 0.067472 CPU seconds
+--- 7 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000914 CPU seconds
+Evaluation took 0.066891 CPU seconds
+--- 8 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000759 CPU seconds
+Evaluation took 0.068637 CPU seconds
+--- 9 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.001303 CPU seconds
+Evaluation took 0.065519 CPU seconds
+--- 10 --------------
+Set -rec (instead of bulk semantics)
+Class2RDB
+maximum id in DB is 69
+Rewriting took 0.000861 CPU seconds
+Evaluation took 0.063858 CPU seconds

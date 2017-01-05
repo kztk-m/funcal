@@ -1,0 +1,2 @@
+runhaskell -package-db../../.cabal-sandbox/x86_64-osx-ghc-8.0.1-packages.conf.d Main > res/out1.txt
+skell -package-db../../.cabal-sandbox/x86_64-osx-ghc-8.0.1-packages.conf.d Main > res/out2.txt

@@ -1,0 +1,90 @@
+--- 1 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.001923 CPU seconds
+Evaluation took 0.014471 CPU seconds
+--- 2 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002125 CPU seconds
+Evaluation took 0.013750 CPU seconds
+--- 3 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002134 CPU seconds
+Evaluation took 0.013511 CPU seconds
+--- 4 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002217 CPU seconds
+Evaluation took 0.013420 CPU seconds
+--- 5 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002232 CPU seconds
+Evaluation took 0.012959 CPU seconds
+--- 6 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002033 CPU seconds
+Evaluation took 0.011359 CPU seconds
+--- 7 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002051 CPU seconds
+Evaluation took 0.013529 CPU seconds
+--- 8 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002085 CPU seconds
+Evaluation took 0.012485 CPU seconds
+--- 9 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002026 CPU seconds
+Evaluation took 0.011192 CPU seconds
+--- 10 --------------
+Set -rec (instead of bulk semantics)
+PIM2PSM
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Fusion_rule (2) applied(may degenerate to rule (1))
+Rewriting took 0.002014 CPU seconds
+Evaluation took 0.013743 CPU seconds
