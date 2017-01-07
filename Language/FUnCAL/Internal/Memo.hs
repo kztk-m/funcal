@@ -194,7 +194,7 @@ runPMemoT m =
   evalStateT m (Store 1 1 IM.empty)
 
 runMemo :: (forall m. (Memoizing m, MonadFix m) => m a) -> a
-runMemo m = runIdentity $ runPMemoT m 
+runMemo m = runMemoST m 
              
 
 data Loc m a =

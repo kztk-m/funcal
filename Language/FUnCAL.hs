@@ -1,12 +1,14 @@
 {-# LANGUAGE BangPatterns, NoMonomorphismRestriction #-}
-
+{-# LANGUAGE RankNTypes #-}
 module Language.FUnCAL 
     (
-      -- * Types and Classes for Memoization
-      MemoIO, runMemoIO
+      module Language.FUnCAL.Graph
+     -- * Types and Classes for Memoization
+    , MemoIO, runMemoIO
     , MemoST, runMemoST
     , PMemoT, runPMemoT, runMemo
     , Memoizing
+    , run 
       -- * Graph (expression) type
     , G
       -- * Printing Functions 
@@ -47,15 +49,19 @@ module Language.FUnCAL
     , Repl
       -- * Reading Graphs
     , fromGraph
-    , module Language.FUnCAL.Graph
     )  where 
 
+import Control.Monad.Fix
 
 import Language.FUnCAL.Internal
 import Language.FUnCAL.Internal.Memo 
 import Language.FUnCAL.Graph 
 import Language.FUnCAL.Shaped
 
+run :: Ord a =>
+       (forall m. (Memoizing m, MonadFix m) => m (G m a)) ->
+       Graph a
+run m = runMemo (toGraph =<< m)        
 
 -- | Pattern-match like operation
 gforG :: (Memoizing m, Shaped t) =>

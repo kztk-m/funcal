@@ -4,188 +4,184 @@ FUnCAL
 What is this?
 -------------
 
-This package provides a set of functions for 
-graph transformations that respect bisimilarity of graphs; 
-sharings and cycles are transparent in this system. 
+This package provides a set of functions for
+graph transformations that respect bisimilarity of graphs.
+Sharings and cycles are transparent in such bisimilarity-respecting graphs.
 
 How to Use?
 -----------
 
-First of all, load "Language.FUnCAL". 
+Just import "Language.FUnCAL".
 
     Prelude> :l Language.FUnCAL
-    ... 
-    *Language.FUnCAL> 
+    ...
+    *Language.FUnCAL>
 
-### Construction of Graph Data 
+### Construction of Graph Data
 
 A singleton graph is made by `end`.
 
-    *Language.FUnCAL> :t end 
-    end :: Memoizable m => LazyG m a
-    *Language.FUnCAL> runMemo end 
+    *Language.FUnCAL> :t end
+    end :: Memoizing m => m (G m a)
+    *Language.FUnCAL> run $ end
     R: 0
-    V: 0
-    E:
+    E: 0, 1
 
-Here, `runMemo :: Memo a -> a` executes a memoized computation and
-`LazyG m a` is synonym of `m (G m a)` where `G` is a type for the
-international representation of graphs.  (Note that `Memo` is an
-instance of `Memoizable`.)
+Here, `m (G m a)` is a type for FUnCAL expressions, `run :: Ord a =>
+(forall m. (Memoizing m, MonadFix m) => G m a) -> Graph a` evaluates
+FUnCAL expressions to graphs.
 
-The library handles rooted graphs. We can add an edge to the root 
-of a graph by using `(>:)`. 
+The library handles rooted graphs. We can add an edge to the root of a
+graph by using `(<:>)`.
 
-    *Language.FUnCAL> :t (>:)
-    (>:) :: Memoizable m => a -> LazyG m a -> LazyG m a
-    *Language.FUnCAL> runMemo $ "A" >: end 
+    *Language.FUnCAL> :t (<:>)
+    (<:>) :: Memoizing m => a -> m (G m a) -> m (G m a)
+    *Language.FUnCAL> run $ "A" <:> end
     R: 1
-    V: 0, 1
-    E: 1 --[ "A" ]-> 0
+    E: 0, 1 --[ "A" ]-> 0
 
 We can take "union" of the set of edges of the root nodes of graphs by
-`unionsG`.
+`<>` (defined in `Data.Monoid`).
 
-    *Language.FUnCAL> :t unionsG
-    unionsG :: Memoizable m => [LazyG m a] -> LazyG m a
-    *Language.FUnCAL> runMemo $ unionsG [ "A" >: end, "B" >: end, "C" >: end ]
+    *Language.FUnCAL> import Data.Monoid
+    *Language.FUnCAL> :t (<>)
+    (<>) :: Monoid m => m -> m -> m
+    *Language.FUncAL> run $ ("A" <:> end) <> ("B" <:> end) <> ("C" <:> end)
     R: 1
-    V: 0, 1, 2, 3, 4
-    E: 1 ---> 4,
-       1 ---> 3,
-       1 ---> 2,
-       4 --[ "C" ]-> 0,
-       3 --[ "B" ]-> 0,
-       2 --[ "A" ]-> 0
-    
-For efficient graph transformation, &epsilon;-edges are used to
-postpone the union operations.
+    E: 0,
+       1 --[ "A" ]-> 0,
+         --[ "B" ]-> 0,
+         --[ "C" ]-> 0
 
-A cyclic graph is used by `fixG` or `gfixG`. 
+A cyclic graph is used by `fixG` or `gfixG`.
 
     *Language.FUnCAL> :t fixG
-    fixG :: Memoizable m => (LazyG m a -> LazyG m a) -> LazyG m a
-    *Language.FUnCAL> :t gfixG 
+    fixG :: Memoizing m => (G m a -> m (G m a)) -> m (G m a)
+    *Language.FUnCAL> :t gfixG
     gfixG
-      :: Memoizable m =>
-         Int -> (m [LazyG m a] -> m [LazyG m a]) -> m [LazyG m a]
-
-    *Language.FUnCAL> runMemo $ fixG (\x -> "A" >: "B" >: x)
+      :: (Shaped t, Memoizing m) =>
+           Shape t -> (t (G m a) -> m (t (G m a))) -> m (t (G m a))    gfixG
+    *Language.FUnCAL> run $ fixG (\x -> "A" <:> "B" <:> return x)
     R: 1
-    V: 1, 2
-    E: 1 --[ "A" ]-> 2, 2 --[ "B" ]-> 1
-    
-The function `gfixG` allow mutual recursive definitions as follows. 
+    E: 0, 1 --[ "A" ]-> 2, 2 --[ "B" ]-> 1
 
-    *Language.FUnCAL> runMemo $ nthM 0 $ gfixG 2 (\x -> return ["A" >: nthM 1 x, "B" >: nthM 0 x])
+The function `gfixG` allow mutual recursive definitions as follows.
+
+    *Language.FUnCAL> run $ head <$> gfixG 2 (\[x,y] -> sequence ["A" <:> return y, "B" <:> return x])
     R: 1
-    V: 1, 2
-    E: 1 --[ "A" ]-> 2, 2 --[ "B" ]-> 1
-    *Language.FUnCAL> :t nthM
-    nthM :: Monad m => Int -> m [m a] -> m a
+    E: 0, 1 --[ "A" ]-> 2, 2 --[ "B" ]-> 1
 
-The function `gfixG` can also be used to introduce sharings
-(but, there is not way to a node is shared or not in our system.)
+The function `gfixG` can also be used to introduce sharings (but,
+there is no way to know whether a node is shared or not in our
+system.)
 
-    *Language.FUnCAL> runMemo $ nthM 0 $ gfixG 2 (\x -> return [unionsG ["A" >: nthM 1 x, "B" >: nthM 1 x], "C" >: end])
+    *Language.FUnCAL> run $ head <$> gfixG 2 (\[x,y] -> sequence [mconcat ["A" <:> return y, "B" <:> return y], "C" <:> end])
     R: 1
-    V: 0, 1, 2, 3, 4
-    E: 1 ---> 2,
-       1 ---> 3,
-       3 --[ "B" ]-> 4,
-       2 --[ "A" ]-> 4,
-       4 --[ "C" ]-> 0
+    E: 0,
+       1 --[ "A" ]-> 2,
+         --[ "B" ]-> 2,
+       2 --[ "C" ]-> 0
 
-### Transformation of Graphs 
+The library also provides the function `graph`, which is useful with
+the "RecursiveDo" extension.
 
-The transformations are written by using graph paramorphisms `paraG` and `gparaG`.
+    *Language.FUnCAL> run $ do { rec { a <- graph $ "A" <:> return b; b <- graph $ "B" <:> return a} ; return a }
+    R: 1
+    E: 0, 1 --[ "A" ]-> 2, 2 --[ "B" ]-> 1
+
+This notation is sometimes convinient, but users have to put `graph`
+for every recursive definitions.
+
+### Transformation of Graphs
+
+The transformations are written by using structural recursions `paraG`
+and `gparaG`.
 
     *Language.FUnCAL> :t paraG
     paraG
-      :: Memoizable m =>
-         (a -> LazyG m a -> LazyG m a -> LazyG m a)
-         -> LazyG m a -> LazyG m a
-    *Language.FUnCAL> :t gparaG 
+      :: Memoizing m =>
+         (a -> G m a -> G m a -> m (G m a)) -> G m a -> m (G m a)
+    *Language.FUnCAL> :t gparaG
     gparaG
-      :: Memoizable m =>
-         Int
-         -> (a -> LazyG m a -> m [LazyG m a] -> m [LazyG m a])
-         -> LazyG m a
-         -> m [LazyG m a]
+      :: (Shaped t, Memoizing m) =>
+         Shape t
+         -> (a -> G m a -> t (G m a) -> m (t (G m a)))
+         -> G m a
+         -> m (t (G m a))
 
-Here is an example of a transformation that "doubles" the edges. 
+Here is an example of a transformation that "doubles" the edges.
 
-    *Language.FUnCAL> :t paraG (\l _ r -> l >: l >: r)
-    paraG (\l _ r -> l >: l >: r)
-      :: Memoizable m => LazyG m a -> LazyG m a
-    *Language.FUnCAL> runMemo $ fixG ("A" >:)
+    *Language.FUnCAL> :t paraG (\l _ r -> l <:> l <:> return r)
+    paraG (\l _ r -> l <:> l <:> return r)
+      :: Memoizing m => G m a -> m (G m a)
+    *Language.FUnCAL> run $ fixG (\x -> "A" <:> return x)
     R: 1
-    V: 1
-    E: 1 --[ "A" ]-> 1
-    *Language.FUnCAL> runMemo $ paraG (\l _ r -> l >: l >: r) (fixG ("A" >:))
+    E: 0, 1 --[ "A" ]-> 1
+    *Language.FUnCAL> run $ paraG (\l _ r -> l <:> l <:> return r) =<< fixG (\x -> "A" <:> return x)
     R: 1
-    V: 1, 2
-    E: 1 --[ "A" ]-> 2, 2 --[ "A" ]-> 1
+    E: 0, 1 --[ "A" ]-> 2, 2 --[ "A" ]-> 1
 
-The function `gparaG` is a tupled version `paraG`. 
+The function `gparaG` is a tupled version `paraG`.
+
+The library also provides `srec` to utilize "RecursiveDo". For non
+one-liners, this function would be more useful. Instead of writing
+
+    hasAA t = do
+      let f = gfoldG 2 (\a [x,y] -> sequence $
+                             if a == "A" then [ return y, "dummy" <:> end ]
+                             else             [ return x,  end ] )
+      not <$> (f t >>= isEmptyG)
+
+we can write as follows.
+
+    hasAA t = do
+        rec f <- srec $ \a x ->
+                   if a == "A" then g x
+                   else             f x
+            g <- srec $ \a x ->
+                   if a == "A" then "dummy" <:> end
+                   else             end
+        not <$> (f t >>= isEmptyG)
+
+But, with this `srec` interface, be careful that the argument of
+recursive calls must be `x` of `srec $ \a x -> ...`.
 
 How to Install
 --------------
 
-### Requirement 
+Using `stack` or `cabal` would be the easiest way. Please follow the
+standard installation process of these tools.
 
-We have tested GHC 7.4.1 and 7.6.3 provided by [Haskell
-Platform](http://www.haskell.org/platform/). Maybe newer or a bit
-older version works correctly.
 
-The following package is required to use our library.  However, since
-they are provided by Haskell Platform, no additional effort is
-required if you installed the latest or a few previous versions of
-Haskell Platform.
-
- * deepseq 1.3.* or newer?
- * container 0.5.* or newer ? 
- * mtl 2.1.* or newer?
- * pretty 1.1.* or newer?
-
-### Building Process 
-
-Just for test, it is not necessary to install the library. 
-Loading the module "Language.FUnCAL" is enough. 
-
-To install, you can use [cabal](http://www.haskell.org/cabal/) to
-install the package.
-
-    $ cabal configure 
-    $ cabal build 
-    $ cabal install 
-
-Known Issues 
+Known Issues
 -------------
 
-  * The current implementation of &epsilon;-elimination is 
-    a bit too slow. 
-  * The current bottleneck of the computation is (=<<); almost 50% of 
-    the execution time was taken by (=<<) in several experiments we conducted. 
-  * Currently, this is no facilities to load a graph from a file. 
-  * Type system to guarantee the termination is not implemented. 
-  * Some operations are less polymorphic than they can be. 
- 
-Files 
+  * Type system to guarantee the termination is not implemented.
+     * At least in naive implementation,
+       runtime check is costy, and static check is incovenient.
+  * Some operations are less polymorphic than they can be.
+
+Files
 -----
 
-  * README.md --- this file 
-  * LICENSE 
-  * Setup.hs 
-  * Language 
-    * FUnCAL.hs --- the main module of the library 
+  * README.md --- this file
+  * FUnCAL.cabal
+  * stack.yaml
+  * LICENSE
+  * Setup.hs
+  * Language
+    * FUnCAL.hs --- the main module of the library
     * FUnCAL
-       * Base.hs  --- graph operators on the internal representation of graphs 
+       * Internal.hs
+       * Internal
+           * Memo.hs --- monads used to implement memoized lazy evaluation.
        * Graph.hs --- operations for graphs represented by sets of vertices and edges
-  * UnCAL2FUnCAL --- a source files of a converter from UnCAL to FUnCAL 
-  * Experiments --- a source files for experiments 
+       * Shaped.hs --- a type class for shaped datatypes.
+  * Examples     --- a few examples
+  * UnCAL2FUnCAL --- source files of a converter from UnCAL to FUnCAL
+  * Experiments  --- files for experimental results.
 
 Contact Information
 -------------------
 
-Kazutaka Matsuda (kztk "at" is "dot" s "dot" u-tokyo "dot" ac "dot" jp)
+Kazutaka Matsuda (kztk "at" is "dot" ecei "dot" tohoku "dot" ac "dot" jp)
