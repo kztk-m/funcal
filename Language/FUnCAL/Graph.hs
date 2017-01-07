@@ -32,6 +32,7 @@ import System.IO (readFile)
 
 import Text.PrettyPrint.HughesPJ
 
+-- | Labels in UnCAL. 
 data UnCALLabel
   = LConst  !String
   | LString !String
@@ -55,7 +56,7 @@ instance NFData UnCALLabel where
     rnf (LFloat f)  = rnf f 
     rnf (LBool l)   = rnf l
 
-
+-- | Edges. 
 data Edge a = EpsTo   !Int 
             | LabTo a !Int 
             deriving (Functor, Eq, Ord)
@@ -68,7 +69,8 @@ instance NFData  a => NFData (Edge a) where
   rnf (EpsTo i)   = () 
   rnf (LabTo a i) = rnf a 
 
-
+-- | The datatype for graphs. The internal representation is exposed, but 
+--   users must be careful not to distinguish bisimilar graphs. 
 data Graph a = Graph { root      :: Int,
                        adjMatrix :: IM.IntMap [Edge a] }     
              deriving Functor 
@@ -97,7 +99,7 @@ instance Show a => Show (Graph a) where
 instance NFData a => NFData (Graph a) where 
   rnf (Graph r vec) = rnf vec `seq` rnf r 
 
--- | Generates a graph in UnCAL format 
+-- | Generates a graph in UnCAL format.
 uncalString :: Graph String -> String 
 uncalString (Graph r vec) =
   -- to avoid bug in UnCAL we unfold a root once.
@@ -114,7 +116,7 @@ uncalString (Graph r vec) =
         f (EpsTo x)   = n x 
         f (LabTo l x) = text l <+> colon <+> n x 
     
--- | Generates a graph in "dot" format 
+-- | Generates a graph in "dot" format.
 dotString :: Graph String -> String 
 dotString (Graph r vec) = 
     render $ text "digraph \"g\" {" $$  
@@ -138,13 +140,13 @@ dotString (Graph r vec) =
 
 data D2GState = D2GState !(M.Map Dot.ID [(Maybe UnCALLabel, Dot.ID)]) !(Maybe Dot.ID) !(Maybe Dot.ID)
 
+-- | Similar to 'fromDot', but this function reads a graph from a file. 
 fromDotFile :: String -> IO (Graph UnCALLabel)
 fromDotFile filepath =
     either fail return . fromDot =<< readFile filepath 
   
    
 -- | Read a graph from a dot file. Currently subgraphs are not supported at all.   
-
 fromDot :: String -> Either String (Graph UnCALLabel)
 fromDot str = fmap (reduce . removeDup) $ do
   dot  <- Dot.parseDot str
@@ -234,11 +236,14 @@ toUnCALLabel (Dot.FloatID f)        = LFloat f
 simplify :: Ord a => Graph a -> Graph a            
 simplify = reduce . eliminateEps . removeDup
 
+-- | Removes duplicated edges.
 removeDup :: Ord a => Graph a -> Graph a
 removeDup (Graph r vec) = Graph r vec'
   where
     vec' = IM.map (S.toList . S.fromList) vec 
-                          
+
+-- | Eliminates epsilon edges. Currently, there is no need for users to use 
+--   this function.  
 eliminateEps :: Graph a -> Graph a
 eliminateEps (Graph r vec) = resolveReachable $ 
   Graph r $ IM.fromListWith (++) $ 
@@ -268,7 +273,9 @@ eliminateEps (Graph r vec) = resolveReachable $
  
     edges' = concatMap (\(s,e,d) -> addPath [s] e d IS.empty []) nonEpsEdges
 
-
+-- | Removes unreachable parts from the root.
+--   We call this function "reduce" because of the similarity to
+--   reduction of tree automata. 
 reduce :: Graph a -> Graph a
 reduce (Graph r vec) = 
   let s = reachable [r] IS.empty
@@ -282,10 +289,11 @@ reduce (Graph r vec) =
         let ws = map dst $ fromMaybe [] $ IM.lookup q vec
         in reachable (ws++qs) (IS.insert q proced)
 
-
+-- | Returns the number of vertices. 
 vertexSize :: Graph a -> Int
 vertexSize (Graph r vec) = IM.size vec 
 
+-- | Returns the number of edges. 
 edgeSize :: Graph a -> Int
 edgeSize (Graph r vec) = sum (map (length . snd) $ IM.toList vec)
 

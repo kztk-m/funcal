@@ -4,6 +4,8 @@ import Language.FUnCAL
 import Control.Monad
 import Data.Monoid
 
+nthM :: Functor m => Int -> m [a] -> m a
+nthM i m = (!! i) <$> m 
 
 ctail =
   nthM 0 .

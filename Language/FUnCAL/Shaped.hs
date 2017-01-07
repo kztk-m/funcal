@@ -1,8 +1,11 @@
 {-# LANGUAGE TypeFamilies, BangPatterns, AllowAmbiguousTypes, TypeApplications, ScopedTypeVariables #-}
 
 {- |
-Constrainer-like datatypes. Actually, they must be isomorphic to Traversables,
-but we allow flexiblity to choose representation of shape datatype. 
+
+Constrainer-like datatypes. Actually, they must be isomorphic to
+'Traversable's, but we allow flexiblity to choose representation of
+shapes (e.g., to use 'Int' for shapes of lists).
+
 -}
 module Language.FUnCAL.Shaped where
 
@@ -13,54 +16,70 @@ import qualified Data.Vector as V
 import qualified Prelude
 import Prelude hiding (zipWith)
 
+-- | Container-like datatypes. 
 class (Functor t, Traversable t) => Shaped (t :: * -> *) where
   type Shape t :: *
   type Index t :: *
 
+  -- | To make a constructor by giving a shape and mapping from indices to contents. 
   generate  :: Shape t -> (Index t -> a) -> t a
 
-
+  -- | The shape of a container. 
   shape   :: t a -> Shape t
+
+  -- | Set of valid indices in a container
   indices :: t a -> [Index t]
 
+  -- | The number of valid indices. 
   size :: t a -> Int
   size = length . indices 
 
+  -- | The number of valid indices can be determined only by its shape. 
   sizeSh :: Shape t -> Int
   sizeSh (sh :: Shape t) = size (generate @t (sh :: Shape t) (const ()))
 
+  -- | A monadic version of 'generate'
   {-# INLINABLE generateM #-}
   generateM :: Monad m => Shape t -> (Index t -> m a) -> m (t a)
   generateM n f = sequence (generate n f)
-  
+
+  -- | 'map' with index. 
   imap :: (Index t -> a -> b) -> t a -> t b
   imap f t = zipWith f (generate (shape t) id) t
 
+  -- | A monadic version of 'imap'.
   {-# INLINABLE imapM #-}
   imapM     :: Monad m => (Index t -> a -> m b) -> t a -> m (t b)
   imapM f xs = sequence $ imap f xs
 
+  -- | A similar to 'imapM', but 'imapM_' discards the computation result. 
   {-# INLINABLE imapM_ #-}
   imapM_   :: Monad m => (Index t -> a -> m b) -> t a -> m ()
   imapM_ f xs = sequence_ $ imap f xs
 
+  -- | Extracts a content specified by a given index. 
   index :: t a -> Index t -> a
 
+  -- | A generic version of 'zipWith'. 
   zipWith :: (a -> b -> c) -> t a -> t b -> t c
   zipWith f xs ys = imap (\k a -> f a (index ys k)) xs 
 
+  -- | A generic version of 'zip'. 
   zip :: t a -> t b -> t (a,b)
   zip = zipWith (,)
   {-# INLINABLE zip #-}
   
+  -- | A generic version of 'zipWithM'. 
   zipWithM :: Monad m => (a -> b -> m c) -> t a -> t b -> m (t c)
   zipWithM f xs ys = sequence $ zipWith f xs ys
   {-# INLINABLE zipWithM #-}
 
 
+  -- | Extracts all the contents. 
   toList :: t a -> [a]
   toList t = [ index t k | k <- indices t  ]
 
+  -- | 'show'-like function. 
   showShaped :: Show a => t a -> String
   showShaped t = show (toList t)
 

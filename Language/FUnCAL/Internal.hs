@@ -3,14 +3,8 @@
              NoMonomorphismRestriction, IncoherentInstances, CPP  #-}
 {-# LANGUAGE TypeApplications, ScopedTypeVariables #-}
 
-module Language.FUnCAL.Internal
-       ( Memo, MemoT(..), runMemo, runMemoT
-       , MemoST, runMemoST 
-       , G, Memoizable
-       , end, consG, (<:>), unionG, unionsG
-       , gfixG, fixG, gparaG, paraG -- gparaGM, paraGM
-       , toGraph, asTerm, Repl, fromGraph
-       , isEmptyG ) where 
+
+module Language.FUnCAL.Internal where 
 
 import Data.IORef 
 -- import Data.Unique 
@@ -39,8 +33,12 @@ import Data.STRef (STRef, modifySTRef', newSTRef, readSTRef, writeSTRef)
 import Language.FUnCAL.Graph
 import Language.FUnCAL.Shaped as Sh
 
+import Language.FUnCAL.Internal.Memo
+
 import Data.Vector (Vector)
 import qualified Data.Vector as V 
+
+
 
 debug :: String -> a -> a 
 #ifdef __DEBUG__
@@ -49,243 +47,71 @@ debug = trace
 debug _ = id
 #endif 
 
-
-
--- | A monad for memoization 
-newtype Memo a = Memo (IO a) --  Oh, IO ...
-
-instance Functor Memo where
-    fmap f (Memo a) = Memo (fmap f a)
-
-instance Applicative Memo where
-  pure  = return
-  (<*>) = ap 
-
-instance Monad Memo where 
-    {-# INLINE return #-}
-    return x = Memo $ return x 
-    {-# INLINE (>>=) #-}
-    (Memo x) >>= f = Memo $ x >>= (unMemo . f)
-        where
-          unMemo (Memo y) = y 
-
--- | Execution of a memoized computation by `Memo`
-runMemo :: Memo a -> IO a 
-runMemo (Memo r) = r
-
-
--- | Looks dangerous but safe, because we only use IO for memoization. 
-
-{-# SPECIALIZE trans :: Monoid w => Memo (Writer w a) -> Writer w (Memo a) #-}
-{-# SPECIALIZE trans :: Memo (Identity a) -> Identity (Memo a) #-}
-trans :: Monad m => Memo (m a) -> m (Memo a) 
-trans (Memo x) = 
-    unsafePerformIO $ do y <- x 
-                         return (fmap (Memo . return) y)
-
--- | This is prepared for bidirectionalization. 
---   See <https://bitbucket.org/kztk/cheap-b18n>
-newtype MemoT m a = MemoT (m (Memo a)) 
-
-unMemoT :: MemoT m a -> m (Memo a)
-unMemoT (MemoT m) = m 
-
--- | `MemoT` version of `runMemo`
-runMemoT :: Functor m => MemoT m a -> m (IO a)
-runMemoT (MemoT r) = fmap runMemo r 
-
-instance Functor m => Functor (MemoT m) where 
-    fmap f (MemoT x) = MemoT $ fmap (fmap f) x 
-
-instance Monad (MemoT Identity) where 
-    return x = MemoT $ return $ return x 
-    MemoT (Identity x) >>= f = MemoT $ Identity $ 
-                                  x >>= ( runIdentity . unMemoT . f )
-
-instance Monad m => Applicative (MemoT m) where
-  pure   = return 
-  (<*>)  = ap 
-
-              
-instance Monad m => Monad (MemoT m) where 
-    return x = MemoT $ return $ return x 
-    MemoT x >>= f = 
-        MemoT $ join $ fmap (fmap join . trans . fmap (unMemoT . f)) x
-
-
--- | A type class for memoized computation 
-class (Monad m, Functor m) => Memoizable m where
-  data MemoRef m a
-  newRef   :: a -> m (MemoRef m a)
-  writeRef :: MemoRef m a -> a -> m ()
-  readRef  :: MemoRef m a -> m a 
-  newUniq  :: m Int 
-
-newtype MemoST s a = MemoST (STRef s Int -> ST s a)
-
-instance Functor (MemoST s) where
-  fmap f (MemoST k) = coerce (\x -> f <$> k x)
-
-instance Applicative (MemoST s) where
-  pure = return
-  (<*>) = ap
-
-instance Monad (MemoST s) where
-  return x = MemoST (\ref -> return x)
-  MemoST m >>= f = MemoST $ \ref -> do
-    x <- m ref
-    coerce (f x) ref 
-
-instance Memoizable (MemoST s)  where
-  newtype MemoRef (MemoST s) a = MemoSTRef (STRef s a)
-  newRef x       = MemoST $ \_ -> coerce $ newSTRef x 
-
-  writeRef ref !x = MemoST $ \_ -> do
-    writeSTRef (coerce ref) x
-    return ()
-
-  readRef ref    = MemoST $ \_ -> readSTRef (coerce ref)
-
-  newUniq        = MemoST $ \uref -> do
-    modifySTRef' uref (+1)
-    i <- readSTRef uref 
-    i `seq` return i 
-
-runMemoST :: (forall s. MemoST s a) -> a
-runMemoST m = runST (newSTRef 0 >>= (let MemoST k = m in k)) 
-
-                                                      
-instance Memoizable IO where
-  newtype MemoRef IO a = MemoIORef (IORef a)
-  {-# INLINE newRef #-}
-  newRef   = coerce . newIORef
-  {-# INLINE writeRef #-}
-  writeRef = writeIORef . coerce 
-  {-# INLINE readRef #-}
-  readRef  = readIORef . coerce 
-  {-# INLINE newUniq #-}
-  newUniq  = myNewUnique 
-
-instance Memoizable Memo where
-  newtype MemoRef Memo a = MemoMemoRef (IORef a) 
-
-  {-# INLINE newRef #-}
-  newRef r     = coerce $ newIORef r 
-  {-# INLINE writeRef #-}
-  writeRef r v = coerce $ writeIORef (coerce r) v  
-  {-# INLINE readRef #-}
-  readRef r    = Memo $ readIORef (coerce r)
-  {-# INLINE newUniq #-}
-  newUniq      = Memo myNewUnique 
-
-myuniqRef :: IORef Int 
-myuniqRef = unsafePerformIO $ newIORef 0 
-{-# NOINLINE myuniqRef #-}
-
-myNewUnique :: IO Int 
-myNewUnique = do
-  r <- atomicModifyIORef' myuniqRef $ \x -> let !z = x+1 in (z,z)
-  r `seq` return r  
-
-
-
-instance (Monad m, Functor m) => Memoizable (MemoT m) where
-  newtype MemoRef (MemoT m) a = MemoTIORef (IORef a)
-  newRef r     = MemoT $ return $ coerce $ newIORef r
-  writeRef r v = MemoT $ return $ Memo $ writeIORef (coerce r) v 
-  readRef r    = MemoT $ return $ Memo $ readIORef (coerce r)
-  newUniq      = MemoT $ return newUniq 
-
-data Loc m a = Loc {-# UNPACK #-} !Int !(MemoRef m a) 
-
-instance Show (Loc m a) where
-  show l = "@" ++ show (locID l)
-
-locID :: Loc m a -> Int
-locID (Loc i _) = i 
-             
-data Thunk m a = Suspended !(m a)
-               | Evaluated !a 
-
+-- | The datatype for FUnCAL expressions. Currently, the generation check is not
+--   implemented either statically or dynamically. 
 data G m a = GEmp 
            | GCons  a !(G m a)
-           | GUnion   !(G m a)   !(G m a)
-           | GRef     !(Loc m (Thunk m (G m a)))
+           | GUnion !(G m a)   !(G m a)
+           | GRef   !(Loc m (Thunk m (G m a)))
 
-
-
-{-# INLINE newLoc #-}
-newLoc :: Memoizable m => a -> m (Loc m a)
-newLoc !a = do
-  r <- newRef a
-  u <- newUniq
-  return $ Loc u r
-
-{-# INLINE readLoc #-}
-readLoc :: Memoizable m => Loc m a -> m a
-readLoc (Loc _ r) = readRef r
-
-{-# INLINE writeLoc #-}
-writeLoc :: Memoizable m => Loc m a -> a -> m ()
-writeLoc (Loc _ r) = (writeRef r $!)
-
--- Usual lazy evaluation 
-{-# INLINE resolveLoc #-}
-resolveLoc :: Memoizable m => Loc m (Thunk m a) -> m a
-resolveLoc (Loc _ r) = do
-  th <- readRef r
-  case th of
-    Evaluated v -> return v
-    Suspended m   -> do
-      v <- m
-      writeRef r $! Evaluated v
-      return v 
-          
-
-class Dump a where
-  dump :: a -> IO ()
-  dumpList :: [a] -> IO ()
-  dumpList = foldr (\a r -> dump a >> putStrLn "" >> r) (return ())
-
-
-instance Dump a => Dump [a] where
-  dump = dumpList 
-
-instance Show a => Dump (G Memo a) where
-  dump x = do
-    e <- runMemo $ asTerm x
-    print e
-
-instance Show a => Dump (G IO a) where
-  dump x = do
-    e <- asTerm x
-    print e
-
-instance Show a => Show (Memo a) where 
-    show x = show $ unsafePerformIO $ runMemo x 
-
-instance Show a => Show (G Memo a) where 
-    show x = show $ unsafePerformIO $ runMemo $ asTerm x
-    showList x s = unlines (map show x) ++ s 
-
+-- | For easy debugging. With this instance, one can 'print' the
+--   evaluation results of FUnCAL expressions in "ghci".
+--   
+--   Note that this implementation uses 'unsafePerformIO', and this is
+--   why one can receive different printing results for the same
+--   expression.
 instance Show a => Show (G IO a) where
-  show x = show $ unsafePerformIO $ asTerm x 
+  show x = show $ unsafePerformIO $ asTerm x
   showList x s = unlines (map show x) ++ s 
 
+-- | Closed version of @m (G m a)@.
+--   Currently, this datatype is used just to 'show' the evaluation result of
+--   FUnCAL expressions. 
+newtype ClosedG a = ClosedG (forall m. (Memoizing m, MonadFix m) => m (G m a))
+
+-- | Witnessing closedness. 
+close :: (forall m. (Memoizing m, MonadFix m) => m (G m a)) -> ClosedG a
+close = ClosedG
+
+-- | Forgetting closedness witness. 
+open :: (Memoizing m, MonadFix m) => ClosedG a -> m (G m a)
+open (ClosedG g) = g 
+
+-- | To 'show' graphs, please 'show' them via 'ClosedG'. 
+instance Show a => Show (ClosedG a) where
+  show (ClosedG g) = show $ runMemoST (asTerm =<< g)
+  showList x s    = unlines (map show x) ++ s 
+
+
+-- | To construct the empty graph.
+--
+-- >>> close end
+-- Root:
+--   *
+-- Heap:
 {-# INLINABLE[1] end #-}
-end :: Memoizable m => m (G m a)
+end :: Memoizing m => m (G m a)
 end = return GEmp 
 
 {-# INLINE[1] consG #-}
-{-# SPECIALIZE consG :: a -> G Memo a -> Memo (G Memo a) #-}
+{-# SPECIALIZE consG :: MonadIO m => a -> G (MemoIO m) a -> MemoIO m (G (MemoIO m) a) #-}
 {-# SPECIALIZE consG :: a -> G IO a -> IO (G IO a) #-}
 {-# SPECIALIZE consG :: a -> G (MemoST s) a -> MemoST s (G (MemoST s) a) #-}
-consG :: Memoizable m => a -> G m a -> m (G m a)
-consG a x = GRef <$> newLoc (Evaluated $ GCons a x)
+-- | Edge extension
+--
+-- >>> close $ consG "A" =<< end
+-- Root:
+--   @1
+-- Heap:
+--   @1: 	"A" : *
+consG :: Memoizing m => a -> G m a -> m (G m a)
+consG a x =
+  GRef <$> newLoc (Evaluated $ GCons a x)
 
 {-# INLINABLE[1] consGUS #-}
-consGUS :: Memoizable m => a -> G m a -> m (G m a)
-consGUS a x = return $ GCons a x
+consGUS :: Memoizing m => a -> G m a -> m (G m a)
+consGUS a x =
+  return $ GCons a x
 
 
 {-# RULES
@@ -310,12 +136,22 @@ consGUS a x = return $ GCons a x
   --              ; u <- newUniq 
   --              ; return $ GCons u a r }
 
+-- | A convenient operator.
+--
+-- >>> close $ "A" <:> end
+-- Root:
+--  @1
+-- Heap:
+--  @1: 	"A" : *
+--
+-- === Property 
+-- prop> a <:> m = m >>= consG a 
 {-# INLINABLE (<:>) #-}
 a <:> m = m >>= consG a 
 
 infixr 5 <:> 
 
-instance Memoizable m => Monoid (m (G m a)) where
+instance Memoizing m => Monoid (m (G m a)) where
   mempty  = return GEmp
   {-# INLINABLE mempty #-}
   mappend mx my = do
@@ -327,20 +163,44 @@ instance Memoizable m => Monoid (m (G m a)) where
   mconcat = mconcatUS
   {-# INLINE[1] mconcat #-}
 
--- | Edge-set union 
+-- | Edge-set union
+--
+-- >>> close $  ("A" <:> end) >>= \x -> ("B" <:> end) >>= \y -> unionG x y
+-- Root:
+--  @3
+-- Heap:
+--  @3: 	@1 U @2
+--  @2: 	"B" : *
+--  @1: 	"A" : *
+--
+-- Notice that @end >>= unionG x@ and @end >>= flip unionG x@
+-- equivalent to @x@ in FUnCAL, while their internal representations
+-- (obtained by 'show') could differ.
+--
+-- Using 'Monoid' method would be more convenient, as:
+--
+-- >>> close $ ("A" <:> end) <> ("B" <:> end)
+-- Root:
+--  @3
+-- Heap:
+--  @3: 	@1 U @2
+--  @2: 	"B" : *
+--  @1: 	"A" : *
+
 {-# INLINABLE[1] unionG #-}
-unionG :: Memoizable m => G m a -> G m a -> m (G m a)
-unionG x y = GRef <$> newLoc (Evaluated $ gunion x y)
+unionG :: Memoizing m => G m a -> G m a -> m (G m a)
+unionG x y =
+  GRef <$> newLoc (Evaluated $ gunion x y)
 
 {-# INLINABLE gunion #-}
 gunion GEmp y = y
 gunion x GEmp = x
 gunion x y    = GUnion x y 
 
-unionGUS :: Memoizable m => G m a -> G m a -> m (G m a)
+unionGUS :: Memoizing m => G m a -> G m a -> m (G m a)
 unionGUS x y = return $ gunion x y 
 
-mconcatUS :: Memoizable m => [m (G m a)] -> m (G m a)
+mconcatUS :: Memoizing m => [m (G m a)] -> m (G m a)
 mconcatUS []  = end
 mconcatUS [x] = x
 mconcatUS xs  = sequence xs >>= unionsG 
@@ -348,40 +208,59 @@ mconcatUS xs  = sequence xs >>= unionsG
   
 
 {-# RULES
-"unionG/unionG1" forall x y z. unionG x y >>= (\w -> unionG w z) = unionGUS x y >>= (\w -> unionG w z)
+"unionG/unionG1" forall x y z. unionG x y >>= (`unionG` z) = unionGUS x y >>= (`unionG` z)
 "unionG/unionG2" forall x y z. unionG x y >>= unionG z = unionGUS x y >>= unionG z
-"consG/unionG1"  forall a x z. consG a x >>= (\w -> unionG w z) = consGUS a x >>= (\w -> unionG w z)
+"consG/unionG1"  forall a x z. consG a x >>= (`unionG` z) = consGUS a x >>= (`unionG` z)
 "consG/unionG2"  forall a x z. consG a x >>= unionG z = consGUS a x >>= unionG z
-#-}
+  #-}
 
 
--- | List-version of `unionG`
+-- | List-version of 'unionG'
 {-# INLINABLE[1] unionsG #-}
-{-# SPECIALIZE unionsG :: [ G Memo a ] -> Memo (G Memo a) #-}
+{-# SPECIALIZE unionsG :: MonadIO m => [ G (MemoIO m) a ] -> MemoIO m (G (MemoIO m) a) #-}
 {-# SPECIALIZE unionsG :: [ G IO a ] -> IO (G IO a) #-}
 {-# SPECIALIZE unionsG :: [ G (MemoST s) a ] -> MemoST s (G (MemoST s) a) #-}
-unionsG :: Memoizable m => [ G m a ] -> m (G m a)
+unionsG :: Memoizing m => [ G m a ] -> m (G m a)
 unionsG []  = return GEmp 
 unionsG [x] = return x
-unionsG xs  = fmap GRef (newLoc $! (Evaluated $! foldl' gunion GEmp xs))
+unionsG xs  =
+  let graph = foldl' gunion GEmp xs
+  in fmap GRef (newLoc $! (Evaluated $! graph))
 
 
 {-# INLINE initValue #-}
-initValue :: Memoizable m => m (G m a)
+initValue :: Memoizing m => m (G m a)
 initValue = GRef <$> newLoc (Evaluated GEmp)
 
 {-# INLINE assignValue #-}
-assignValue :: Memoizable m => G m a -> m (G m a) -> m ()
+assignValue :: Memoizing m => G m a -> m (G m a) -> m ()
 assignValue (GRef loc) g = writeLoc loc (Suspended g)
 
 
 -- | Mutual recursive definition of graphs to construct cyclic graphs
+--
+-- >>> close $ head <$> gfixG 2 (\[x,y] -> sequence ["A" <:> return y, "B" <:> return x])
+-- Root:
+--  @1
+-- Heap:
+--  @1: 	"A" : @2
+--  @2: 	"B" : @1
+--
+-- Interestingly, the following expression terminates!
+-- 
+-- >>> close $ head <$> gfixG 2 (\[x,y] -> sequence [return y, return x])
+-- Root:
+--  @1
+-- Heap:
+--  @1: 	*
 {-# SPECIALIZE
-    gfixG :: Int -> ([G Memo a] -> Memo [G Memo a])
-             -> Memo [G Memo a] #-}
+    gfixG :: MonadIO m =>
+             Int -> ([G (MemoIO m) a] -> MemoIO m [G (MemoIO m) a])
+             -> MemoIO m [G (MemoIO m) a] #-}
 {-# SPECIALIZE
-    gfixG :: Int -> (Vector (G Memo a) -> Memo (Vector (G Memo a)))
-             -> Memo (Vector (G Memo a)) #-}
+    gfixG :: MonadIO m =>
+             Int -> (Vector (G (MemoIO m) a) -> MemoIO m (Vector (G (MemoIO m) a)))
+             -> MemoIO m (Vector (G (MemoIO m) a)) #-}
 {-# SPECIALIZE
     gfixG :: Int -> ([G IO a] -> IO [G IO a]) -> IO [G IO a] #-}
 {-# SPECIALIZE
@@ -393,7 +272,7 @@ assignValue (GRef loc) g = writeLoc loc (Suspended g)
 {-# SPECIALIZE
     gfixG :: Int -> (Vector (G (MemoST s) a) -> MemoST s (Vector (G (MemoST s) a)))
              -> MemoST s (Vector (G (MemoST s) a)) #-}
-gfixG :: (Shaped t, Memoizable m) =>
+gfixG :: (Shaped t, Memoizing m) =>
          Shape t -> (t (G m a) -> m (t (G m a)))
          -> m (t (G m a))
 gfixG !n f = do
@@ -405,37 +284,35 @@ gfixG !n f = do
              return $ index x i) xs 
   return xs
 
--- | A specialized version of `gfixG`
-{-# SPECIALIZE fixG :: (G Memo a -> Memo (G Memo a))
-                          -> Memo (G Memo a) #-}
+-- | A specialized version of 'gfixG'.
+--   The expression @fixG f@ is equivalence to @fmap head . gfixG 1 (\[x] -> sequence [f x])@,
+--   but is more efficient. 
 {-# SPECIALIZE fixG :: (G IO a -> IO (G IO a)) -> IO (G IO a) #-}
 {-# SPECIALIZE fixG :: (G (MemoST s) a -> MemoST s (G (MemoST s) a)) -> MemoST s (G (MemoST s) a) #-}
 {-# INLINE[1] fixG #-}
-fixG :: Memoizable m => (G m a -> m (G m a)) -> m (G m a)
+fixG :: Memoizing m => (G m a -> m (G m a)) -> m (G m a)
 fixG f = do
   x <- initValue
   assignValue x (f x)
   return x 
 
-{-# RULES 
-"fixG-unionG2" forall e. fixG (\x -> unionG x e) = return e
-"fixG-unionG1" forall e. fixG (\x -> unionG e x) = return e 
-#-}
 
-{-
-call-by-need variable dereference 
--}
-{-# SPECIALIZE readLocUpdate ::
-                  Loc Memo (Thunk Memo (G Memo a)) -> Memo (G Memo a) #-}
+{-# RULES 
+"fixG-unionG2" forall e. fixG (`unionG` e) = return e
+"fixG-unionG1" forall e. fixG (unionG e) = return e 
+  #-}
+
+
+-- | call-by-need variable dereference 
 {-# SPECIALIZE readLocUpdate ::
                   Loc IO (Thunk IO (G IO a)) -> IO (G IO a) #-}
 {-# SPECIALIZE readLocUpdate ::
                   Loc (MemoST s) (Thunk (MemoST s) (G (MemoST s) a)) -> MemoST s (G (MemoST s) a) #-}
-readLocUpdate :: Memoizable m => Loc m (Thunk m (G m a)) -> m (G m a)
-readLocUpdate loc = go loc S.empty
+readLocUpdate :: Memoizing m => Loc m (Thunk m (G m a)) -> m (G m a)
+readLocUpdate loc = go loc IS.empty
   where
     go loc proced
-      | S.member (locID loc) proced = do
+      | IS.member (locID loc) proced = do
         writeLoc loc (Evaluated GEmp)
         return GEmp
       | otherwise = do 
@@ -448,35 +325,39 @@ readLocUpdate loc = go loc S.empty
             return (v, False) 
         case v of
           GRef loc' -> do 
-            v <- go loc' $! S.insert (locID loc) proced
+            v <- go loc' $! IS.insert (locID loc) proced
             writeLoc loc (Evaluated v)
             return v
           gg -> do 
             when b $ writeLoc loc (Evaluated gg)
             return gg
-                      
+
+
+-- | Structural recursion. 
 {-# SPECIALIZE
-  gparaG :: Int -> (a -> G Memo a -> [G Memo a] -> Memo [G Memo a]) ->
-            G Memo a -> Memo [G Memo a]
+  gparaG :: MonadIO m =>
+            Int -> (a -> G (MemoIO m) a -> [G (MemoIO m) a] -> MemoIO m [G (MemoIO m) a]) ->
+            G (MemoIO m) a -> MemoIO m [G (MemoIO m) a]
  #-}
 {-# SPECIALIZE
-  gparaG :: Int -> (a -> G Memo a -> (Vector (G Memo a)) -> Memo (Vector (G Memo a))) ->
-            G Memo a -> Memo (Vector (G Memo a))
+  gparaG :: MonadIO m =>
+            Int -> (a -> G (MemoIO m) a -> Vector (G (MemoIO m) a) -> MemoIO m (Vector (G (MemoIO m) a))) ->
+            G (MemoIO m) a -> MemoIO m (Vector (G (MemoIO m) a))
  #-}
 {-# SPECIALIZE
   gparaG :: Int -> (a -> G IO a -> [G IO a] -> IO [G IO a]) ->
             G IO a -> IO [G IO a]
  #-}
 {-# SPECIALIZE
-  gparaG :: Int -> (a -> G IO a -> (Vector (G IO a)) -> IO (Vector (G IO a))) ->
+  gparaG :: Int -> (a -> G IO a -> Vector (G IO a) -> IO (Vector (G IO a))) ->
             G IO a -> IO (Vector (G IO a))
  #-}
 {-# SPECIALIZE
-  gparaG :: Int -> (a -> G (MemoST s) a -> (Vector (G (MemoST s) a)) -> MemoST s (Vector (G (MemoST s) a))) ->
+  gparaG :: Int -> (a -> G (MemoST s) a -> Vector (G (MemoST s) a) -> MemoST s (Vector (G (MemoST s) a))) ->
             G (MemoST s) a -> MemoST s (Vector (G (MemoST s) a))
  #-}
 {-# INLINABLE[1] gparaG #-}
-gparaG :: (Memoizable m, Shaped t) =>
+gparaG :: (Memoizing m, Shaped t) =>
           Shape t -> (a -> G m a -> t (G m a) -> m (t (G m a))) ->
           G m a -> m (t (G m a))
 gparaG !n f = \arg -> do
@@ -522,8 +403,8 @@ gparaG !n f = \arg -> do
               unGRef (GRef loc) = loc 
             
 
--- | A specialized version of `gparaG1 
-paraG :: Memoizable m => 
+-- | A specialized version of 'gparaG 1'.
+paraG :: Memoizing m => 
          (a -> G m a -> G m a -> m (G m a))
              -> G m a -> m (G m a)         
 -- paraG f arg = head <$> gparaG 1 (\l g r -> (:[]) <$> f l g (head r)) arg 
@@ -554,17 +435,123 @@ instance Shaped I where
   generateM _ f = fmap I (f 0)
   
   imap f (I x) = I (f 0 x)
-  imapM_ f (I x) = f 0 x >> return ()
+  imapM_ f (I x) = void (f 0 x)
   
   zipWith f (I a) (I b) = I (f a b)
 
   index (I a) _ = a
+
+
+{- | An experimental interface for "recursive do".
+
+The following examples work as expected (the former
+returns a graph with a cycle "-1-> -2-> -1-> -2-> ..."
+and the latter results in the empty graph).
+
+
+> test_graph = do
+>   rec a <- graph $ 1 <:> return b
+>       b <- graph $ 2 <:> return a
+>  return a
+> 
+> test_graph2 = do
+>   rec a <- graph $ return b
+>       b <- graph $ return a
+>   return a
+
+Be careful! If you forget 'graph', both example run forever. 
+-}
+graph :: Memoizing m => m (G m a) -> m (G m a)
+graph m = do
+  loc <- newLoc (Suspended m)
+  return $ GRef loc
+
+{- |
+An experimental interface for "recursive do". 
+
+The function is nothing but @graph . return@. We assume that this
+function is used to replace 'return' in recursive definition.
+
+> test_graph' = do
+>   rec a <- 1 <:> connect b
+>       b <- 2 <:> connect a
+>   return a 
+> 
+> test_graph2' = do
+>   rec a <- connect b
+>       b <- connect a
+>   return a
+-} 
+
+connect :: Memoizing m => G m a -> m (G m a)
+connect g = graph (return g)
+
+
+-- test_graph3 = do
+--   rec a <- graph $ const (1 <:> return a) b 
+--       b <- graph $ (3 <:> return b) <>
+--                    (paraG (\a _ r -> a <:> 2 <:> return r) =<< return a)
+--   return b
+
+-- test_graph3' = do
+--   rec a <- const (1 <:> connect a) b 
+--       b <- (3 <:> connect b) <>
+--            (paraG (\a _ r -> a <:> 2 <:> return r) =<< connect a)
+--   return b
+
+{- |
+An experimental interface for "recursive do".
+
+The following example illustrates how we can use 'srec'. 
+
+
+> test_srec = do
+>   rec a <- graph $ ("A" <:> "B" <:> "C" <:> return a) <> return b
+>       b <- graph $ "C" <:> return b 
+>   rec f <- srec $ \a x ->
+>         if a == "A" then      "D" <:> f x
+>         else if a == "C" then f x 
+>         else                  a  <:> return x
+>   f a 
+
+Caution! It is important to restrict the argument of structural
+recursion (@f@ above) must be a variable bound in @srec $ \a x ->
+...@.  Otherwise, it can be the case that the defined structural
+recursion runs forever.
+-}
+
+
+srec :: forall m a b. Memoizing m => (a -> G m a -> m (G m b)) -> m (G m a -> m (G m b))
+srec f = do
+  !memo <- newRef IM.empty
+  return (f' memo)
+    where
+      f' :: MemoRef m (IM.IntMap (G m b)) -> G m a -> m (G m b)
+      f' memo v = 
+        case v of
+          GEmp       -> return GEmp
+          GCons a x  -> f a x
+          GUnion x y -> 
+            f' memo x <> f' memo y
+          GRef loc -> do 
+            let key = locID loc 
+            tb <- readRef memo
+            case IM.lookup key tb of
+              Just v  -> return v
+              Nothing -> do
+                v <- initValue
+                writeRef memo $ IM.insert key v tb
+                let resultM = readLocUpdate loc >>= f' memo
+                assignValue v resultM 
+                return v
+          
+
+
   
 -- | Checks if a graph has at least one edge or not.
-{-# SPECIALIZE isEmptyG :: G Memo a -> Memo Bool #-}
 {-# SPECIALIZE isEmptyG :: G IO a -> IO Bool #-}
 {-# SPECIALIZE isEmptyG :: G (MemoST s) a -> MemoST s Bool #-}
-isEmptyG :: Memoizable m => G m a -> m Bool
+isEmptyG :: Memoizing m => G m a -> m Bool
 isEmptyG v = do
   memo <- newRef IS.empty
   go memo v
@@ -589,15 +576,14 @@ isEmptyG v = do
 -- {-# SPECIALIZE toGraph' :: Ord a => G Memo a -> Memo (Graph a) #-}
 -- {-# SPECIALIZE toGraph' :: Ord a => G IO a -> IO (Graph a) #-}
 -- {-# SPECIALIZE toGraph' :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
--- toGraph' :: (Memoizable m, Ord a) => G m a -> m (Graph a)
+-- toGraph' :: (Memoizing m, Ord a) => G m a -> m (Graph a)
 -- toGraph' = toGraph 
 
 
--- | Converts internal repretation `G` to `Graph`. 
-{-# SPECIALIZE toGraph :: Ord a => G Memo a -> Memo (Graph a) #-}
+-- | Evaluates a FUnCAL expression to obtain a graph.
 {-# SPECIALIZE toGraph :: Ord a => G IO a -> IO (Graph a) #-}
 {-# SPECIALIZE toGraph :: Ord a => G (MemoST s) a -> MemoST s (Graph a) #-}
-toGraph :: (Memoizable m, Ord a) => G m a -> m (Graph a)
+toGraph :: (Memoizing m, Ord a) => G m a -> m (Graph a)
 toGraph !v = removeDup <$> do
   memo <- newRef IM.empty
   counter <- newRef 0
@@ -658,6 +644,9 @@ instance Show LocInt where
   show (LocInt 0) = "NULL"
   show (LocInt x) = "@" ++ show x 
 
+-- | The datatype 'Repl' is provided just for 'show'. By 'Repl', we
+--   can 'show' something similar to the internal representation of an
+--   evaluation result.
 data Repl a = Repl (TermRepl a) (HeapRepl a)
 
 instance Show a => Show (Repl a) where
@@ -680,7 +669,8 @@ instance Show a => Show (TermRepl a) where
       go b (TLoc loc)   = show loc 
                           
 
-asTerm ::  Memoizable m => G m a -> m (Repl a) 
+-- | Converts 'G' to 'Repl'
+asTerm ::  Memoizing m => G m a -> m (Repl a) 
 asTerm v = do
   memo    <- newRef IS.empty 
   (es,r)  <- go v memo []
@@ -712,11 +702,10 @@ asTerm v = do
 
 
 
--- | Inverse of `toGraph` (up to bisimilarity)
-{-# SPECIALIZE fromGraph :: Graph a -> Memo (G Memo a) #-}
+-- | Inverse of 'toGraph' (up to bisimilarity)
 {-# SPECIALIZE fromGraph :: Graph a -> IO (G IO a) #-}
 {-# SPECIALIZE fromGraph :: Graph a -> MemoST s (G (MemoST s) a) #-}
-fromGraph :: Memoizable m => Graph a -> m (G m a) 
+fromGraph :: Memoizing m => Graph a -> m (G m a) 
 fromGraph graph' = do 
   memo   <- newRef IM.empty 
   go root memo 
@@ -776,3 +765,4 @@ a2d_xc = gparaG 1 (\a _ [x] ->
                               sequence [consG a x])
 -}                             
 
+    

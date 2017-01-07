@@ -2,7 +2,7 @@
 -- documentation, see http://haskell.org/cabal/users-guide/
 
 name:                FUnCAL
-version:             0.4.0.1
+version:             0.5.0.1
 synopsis:            A Functional Reformulation of UnCAL
 -- description:         
 license:             BSD3
@@ -22,7 +22,8 @@ library
   exposed-modules:     Language.FUnCAL, 
                        Language.FUnCAL.Graph, 
                        Language.FUnCAL.Shaped, 
-                       Language.FUnCAL.Internal
+                       Language.FUnCAL.Internal,
+                       Language.FUnCAL.Internal.Memo
   other-modules:       Language.FUnCAL.DotLexer, 
                        Language.FUnCAL.DotParser, 
                        Language.FUnCAL.DotSyntax

@@ -1,38 +1,81 @@
 {-# LANGUAGE BangPatterns, NoMonomorphismRestriction #-}
 
 module Language.FUnCAL 
-    ( module Language.FUnCAL.Internal
+    (
+      -- * Types and Classes for Memoization
+      MemoIO, runMemoIO
+    , MemoST, runMemoST
+    , PMemoT, runPMemoT, runMemo
+    , Memoizing
+      -- * Graph (expression) type
+    , G
+      -- * Printing Functions 
+    , ClosedG
+    , close
+    , open 
+      -- * Graph Constructions
+      -- ** Empty Graph 
+    , end
+      -- ** Edge Extension
+    , consG
+    , (<:>)
+      -- ** Union 
+    , unionG
+    , unionsG
+      -- ** Cyclic Graph Construction
+    , gfixG
+    , fixG
+      -- ** Structural Recursions.
+    , gparaG
+    , paraG
+
+    , gforG
+    , forG
+    , gfoldG
+    , foldG
+      
+      -- ** Emptiness Test
+    , isEmptyG
+      -- ** Combinators to Utilize RecursiveDo (EXPERIMENTAL)
+    , graph
+    , connect
+    , srec
+      -- * Evaluation 
+    , toGraph
+      -- * For Printing Internal Representation
+    , asTerm
+    , Repl
+      -- * Reading Graphs
+    , fromGraph
     , module Language.FUnCAL.Graph
-    , gforG, forG, gfoldG, foldG
     )  where 
 
 
 import Language.FUnCAL.Internal
+import Language.FUnCAL.Internal.Memo 
 import Language.FUnCAL.Graph 
 import Language.FUnCAL.Shaped
 
+
 -- | Pattern-match like operation
-gforG :: (Memoizable m, Shaped t) =>
+gforG :: (Memoizing m, Shaped t) =>
          Shape t -> (a -> G m a -> m (t (G m a)))
          -> G m a -> m (t (G m a))
 gforG !n f = gparaG n (\a x _ -> f a x)
 {-# INLINABLE gforG #-}
 
 -- | A specialized version of `gforG` 
-forG :: Memoizable m => (a -> G m a -> m (G m a))
+forG :: Memoizing m => (a -> G m a -> m (G m a))
                          -> G m a -> m (G m a)
-forG f g = paraG (\a x _ -> f a x) g
+forG f = paraG (\a x _ -> f a x)
 {-# INLINABLE forG #-}
 
 -- | Fold-like traversal 
-gfoldG :: (Memoizable m, Shaped t) =>
+gfoldG :: (Memoizing m, Shaped t) =>
           Shape t ->
           (a -> t (G m a) -> m (t (G m a)))
           -> G m a -> m (t (G m a))
 gfoldG !n f = gparaG n (\a _ r -> f a r)
-{-# SPECIALIZE 
-   gfoldG :: Int -> (a -> [G Memo a] -> Memo [G Memo a])
-             -> G Memo a -> Memo [G Memo a] #-}
 {-# SPECIALIZE
    gfoldG :: Int -> (a -> [G IO a] -> IO [G IO a])
              -> G IO a -> IO [G IO a] #-}
@@ -42,12 +85,9 @@ gfoldG !n f = gparaG n (\a _ r -> f a r)
 {-# INLINABLE gfoldG #-}
 
 -- | A specialized version of `gfoldG`
-foldG :: Memoizable m => (a -> G m a -> m (G m a))
+foldG :: Memoizing m => (a -> G m a -> m (G m a))
                          -> G m a -> m (G m a)
-foldG f g = paraG (\a _ r -> f a r) g
-{-# SPECIALIZE
-   foldG :: (a -> G Memo a -> Memo (G Memo a)) -> G Memo a -> Memo (G Memo a)
-  #-}
+foldG f = paraG (\a _ r -> f a r) 
 {-# SPECIALIZE
    foldG :: (a -> G IO a -> IO (G IO a)) -> G IO a -> IO (G IO a)
   #-}
