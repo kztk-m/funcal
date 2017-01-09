@@ -153,29 +153,29 @@ which are useful with the "RecursiveDo" extension.
 
 Instead of writing
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 graph1 = head <$> gfixG 2 (\[x,y] ->
   sequence [ "A" <:> return y,
              "B" <:> return x ]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 one can write  
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 graph1 = do
   rec x <- graph $ "A" <:> return y
       y <- graph $ "B" <:> return x
   return x
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 or
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 graph1 = do
   rec x <- "A" <:> connect y
       y <- "B" <:> connect x
   return x
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 This notation is sometimes convinient, but users are required to put
 `graph` or `connect` for every recursive definitions. Otherwise,
@@ -219,18 +219,18 @@ The function `gparaG` is a tupled version `paraG`.
 The library also provides `srec` to utilize "RecursiveDo". For non
 one-liners, this function would be more useful. Instead of writing
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 hasAA t = do
   let f = gfoldG 2 (\a [x,y] -> sequence $
                          if a == "A" then [ return y, "dummy" <:> end ]
                          else             [ return x,  end ] )
   not <$> (f t >>= isEmptyG)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 
 we can write as follows.
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 hasAA t = do
     rec f <- srec $ \a x ->
                if a == "A" then g x
@@ -239,7 +239,7 @@ hasAA t = do
                if a == "A" then "dummy" <:> end
                else             end
     not <$> (f t >>= isEmptyG)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 But, with this `srec` interface, be careful that the argument of
 recursive calls must be `x` of `srec $ \a x -> ...`.
