@@ -16,7 +16,7 @@ defining graphs as infinite trees and transform them by infinite trees.
 
 Here is an example of graph and graph transformation definitions in our system.
 
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ .haskell
+```haskell
 friends :: (MonadFix m, Memoizing m) => m (G m String, G m String, G m String)
 friends = do
   rec alice <- graph $ ("name" <:> "alice" <:> end)
@@ -50,7 +50,7 @@ E: 0,
    4 --[ "carol" ]-> 0,
    6 --[ "bob" ]-> 0
 -}
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
 
 
 How to Use?
