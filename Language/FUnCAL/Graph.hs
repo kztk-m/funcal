@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveFunctor, PatternGuards #-}
+{-# LANGUAGE DeriveFunctor, PatternGuards, FlexibleInstances #-}
 
 {- | Rooted, edge-labeled, graphs with epsilon edges. -}
 module Language.FUnCAL.Graph (
@@ -7,6 +7,8 @@ module Language.FUnCAL.Graph (
   vertexSize, edgeSize, Dot.ID(..) 
 
                              ) where 
+
+import Prelude hiding ((<>))
 
 import Control.DeepSeq 
 
@@ -31,6 +33,9 @@ import qualified Language.FUnCAL.DotSyntax as Dot
 import System.IO (readFile)
 
 import Text.PrettyPrint.HughesPJ
+
+instance MonadFail (Either String) where
+  fail = Left
 
 -- | Labels in UnCAL. 
 data UnCALLabel

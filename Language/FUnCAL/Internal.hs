@@ -151,13 +151,17 @@ a <:> m = m >>= consG a
 
 infixr 5 <:> 
 
-instance Memoizing m => Monoid (m (G m a)) where
-  mempty  = return GEmp
-  {-# INLINABLE mempty #-}
-  mappend mx my = do
+instance Memoizing m => Semigroup (m (G m a)) where
+  mx <> my = do
     x <- mx
     y <- my
     unionG x y
+  {-# INLINABLE (<>) #-}
+
+instance Memoizing m => Monoid (m (G m a)) where
+  mempty  = return GEmp
+  {-# INLINABLE mempty #-}
+  mappend = (<>)
   {-# INLINABLE mappend #-}
 
   mconcat = mconcatUS

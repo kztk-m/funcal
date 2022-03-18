@@ -13,6 +13,8 @@ Monads powerful enough to implementation memoized lazy evaluation.
 
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 
+{-# LANGUAGE InstanceSigs #-}
+
 module Language.FUnCAL.Internal.Memo where
 
 
@@ -170,7 +172,7 @@ typed (Untyped a) = unsafeCoerce a
 type PMemoT s = StateT (Store s)
 type PMemo  s = PMemoT s Identity 
 
-instance Monad m => Memoizing (StateT (Store s) m) where
+instance MonadFail m => Memoizing (StateT (Store s) m) where
   newtype MemoRef (StateT (Store s) m) a = MemoStateRef Int
 
   newRef r = StateT $ \ store@Store { count=c, table=t } ->
